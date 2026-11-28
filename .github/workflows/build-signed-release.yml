@@ -87,24 +87,6 @@ jobs:
             echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
           fi
 
-      - name: Apply RTS toggle compile fix
-        if: steps.release.outputs.tag == '1.10.92'
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          path = Path("app/src/main/java/com/videotourzala/zellogateway/MainActivity.java")
-          source = path.read_text()
-          old = "try { synchronized (portLock) { boolean transmit = (rts == rtsActiveLow);"
-          new = "try { final boolean transmit; synchronized (portLock) { transmit = (rts == rtsActiveLow);"
-          if source.count(old) != 1:
-              raise SystemExit("Expected RTS toggle declaration was not found exactly once; refusing an unsafe patch.")
-          path.write_text(source.replace(old, new, 1))
-          print("Applied RTS toggle variable-scope fix.")
-          PY
-
       - name: Prefer Google-hosted Maven Central mirror
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
