@@ -2,9 +2,7 @@ name: Build signed Android release
 
 on:
   release:
-    # GitHub uses `prereleased` when a draft is published as a pre-release.
-    # Keep `published` as well for stable releases and non-draft publishing.
-    types: [published, prereleased]
+    types: [published]
   workflow_dispatch:
     inputs:
       release_tag:
