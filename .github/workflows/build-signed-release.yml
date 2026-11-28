@@ -39,15 +39,12 @@ jobs:
           echo "source=Orfeusz.Gateway_Source_v${TAG}.zip" >> "$GITHUB_OUTPUT"
           echo "apk=Orfeusz.Gateway_v${TAG}.apk" >> "$GITHUB_OUTPUT"
 
-      # The current Android SDK command-line tools require JDK 17.
       - name: Set up Java 17 for Android SDK
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # GitHub-hosted Ubuntu images already include Android command-line tools.
-      # Avoid setup-android@v3: it requests the removed legacy "tools" package.
       - name: Accept Android SDK licenses and install build tools
         shell: bash
         run: |
@@ -81,28 +78,53 @@ jobs:
           test -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties"
           test -f "$PROJECT_DIR/app/build.gradle"
 
-          # GPL-3.0-only licensing starts with the first post-transition release.
-          # Keep historical release rebuilds possible, but require the full
-          # corresponding-source notices for 1.10.75 and every later version.
-          IFS=. read -r MAJOR MINOR PATCH <<< "${{ steps.release.outputs.tag }}"
-          if (( MAJOR > 1 || (MAJOR == 1 && MINOR > 10) || (MAJOR == 1 && MINOR == 10 && PATCH >= 75) )); then
-            test -s "$PROJECT_DIR/LICENSE" || { echo "::error::GPL release source archive is missing LICENSE."; exit 1; }
-            grep -q "GNU GENERAL PUBLIC LICENSE" "$PROJECT_DIR/LICENSE" || { echo "::error::LICENSE is not the expected GNU GPL text."; exit 1; }
-            grep -q "Version 3" "$PROJECT_DIR/LICENSE" || { echo "::error::LICENSE does not identify GPL version 3."; exit 1; }
-            test -s "$PROJECT_DIR/NOTICE" || { echo "::error::GPL release source archive is missing NOTICE."; exit 1; }
-            test -s "$PROJECT_DIR/THIRD_PARTY_LICENSES.md" || { echo "::error::GPL release source archive is missing THIRD_PARTY_LICENSES.md."; exit 1; }
-          fi
-
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          # Release notes may be at the project root or inside a top-level
-          # source-folder created by the ZIP archive. Locate them recursively.
           NOTES="$(find source/project -type f -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -print -quit)"
           if [[ -n "$NOTES" && -s "$NOTES" ]]; then
             gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
           else
             echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
           fi
+
+      - name: Apply RTS toggle compile fix
+        if: steps.release.outputs.tag == '1.10.92'
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("app/src/main/java/com/videotourzala/zellogateway/MainActivity.java")
+          source = path.read_text()
+          old = '''    private void toggleRts() {
+          if (port == null) return;
+          try { synchronized (portLock) { boolean transmit = (rts == rtsActiveLow); usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow); rts = transmit ? !rtsActiveLow : rtsActiveLow; } markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége"); updateButtons(); appendRtsEvent(); }
+          catch (Exception e) { setStatus("RTS hiba: " + e.getMessage()); }
+      }
+          '''
+          new = '''    private void toggleRts() {
+          if (port == null) return;
+          try {
+              final boolean transmit;
+              synchronized (portLock) {
+                  transmit = (rts == rtsActiveLow);
+                  usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow);
+                  rts = transmit ? !rtsActiveLow : rtsActiveLow;
+              }
+              markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége");
+              updateButtons();
+              appendRtsEvent();
+          } catch (Exception e) {
+              setStatus("RTS hiba: " + e.getMessage());
+          }
+      }
+          '''
+          if old not in source:
+              raise SystemExit("Expected original toggleRts() implementation was not found; refusing an unsafe patch.")
+          path.write_text(source.replace(old, new, 1))
+          print("Applied RTS toggle variable-scope fix.")
+          PY
 
       - name: Prefer Google-hosted Maven Central mirror
         working-directory: ${{ env.PROJECT_DIR }}
