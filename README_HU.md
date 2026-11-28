@@ -248,6 +248,7 @@ Az alkalmazást az alábbi Android-eszközökön teszteltem:
 | Samsung Galaxy S23 | Tesztelve |
 | Samsung Galaxy Tab A7 | Tesztelve |
 | Xiaomi Redmi Note 8 | Tesztelve |
+| Xiaomi Redmi A5 | Tesztelve |
 <!-- TESTED_DEVICES_TABLE_END -->
 
 A felsorolás a ténylegesen tesztelt készülékeket tartalmazza. Más készülékeken és Android-verziókon a működés nincs automatikusan igazolva.
