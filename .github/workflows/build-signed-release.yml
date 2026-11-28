@@ -118,7 +118,7 @@ jobs:
                   continue
               text = path.read_text()
               if mirror not in text and "mavenCentral()" in text:
-                  text = text.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+                  text = text.replace("mavenCentral()", mirror + chr(10) + "        mavenCentral()")
                   path.write_text(text)
           PY
 
