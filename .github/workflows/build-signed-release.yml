@@ -97,31 +97,10 @@ jobs:
 
           path = Path("app/src/main/java/com/videotourzala/zellogateway/MainActivity.java")
           source = path.read_text()
-          old = '''    private void toggleRts() {
-          if (port == null) return;
-          try { synchronized (portLock) { boolean transmit = (rts == rtsActiveLow); usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow); rts = transmit ? !rtsActiveLow : rtsActiveLow; } markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége"); updateButtons(); appendRtsEvent(); }
-          catch (Exception e) { setStatus("RTS hiba: " + e.getMessage()); }
-      }
-          '''
-          new = '''    private void toggleRts() {
-          if (port == null) return;
-          try {
-              final boolean transmit;
-              synchronized (portLock) {
-                  transmit = (rts == rtsActiveLow);
-                  usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow);
-                  rts = transmit ? !rtsActiveLow : rtsActiveLow;
-              }
-              markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége");
-              updateButtons();
-              appendRtsEvent();
-          } catch (Exception e) {
-              setStatus("RTS hiba: " + e.getMessage());
-          }
-      }
-          '''
-          if old not in source:
-              raise SystemExit("Expected original toggleRts() implementation was not found; refusing an unsafe patch.")
+          old = "try { synchronized (portLock) { boolean transmit = (rts == rtsActiveLow);"
+          new = "try { final boolean transmit; synchronized (portLock) { transmit = (rts == rtsActiveLow);"
+          if source.count(old) != 1:
+              raise SystemExit("Expected RTS toggle declaration was not found exactly once; refusing an unsafe patch.")
           path.write_text(source.replace(old, new, 1))
           print("Applied RTS toggle variable-scope fix.")
           PY
