@@ -1,7 +1,7 @@
 {
   "tag_name": "1.10.91",
   "name": "Orfeusz Gateway 1.10.91 MESSAGE_STATE update",
-  "prerelease": true,
+  "prerelease": false,
   "published_at": "2026-11-28T19:44:16Z",
   "html_url": "https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.10.91",
   "apk_asset": "Orfeusz.Gateway_v1.10.91.apk",
