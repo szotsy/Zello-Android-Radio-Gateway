@@ -104,6 +104,29 @@ jobs:
             echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
           fi
 
+      - name: Prefer Google-hosted Maven Central mirror
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          for name in ("settings.gradle", "build.gradle", "app/build.gradle"):
+              path = Path(name)
+              if not path.exists():
+                  continue
+              text = path.read_text()
+              if mirror not in text and "mavenCentral()" in text:
+                  text = text.replace("mavenCentral()", mirror + "\\n        mavenCentral()")
+                  path.write_text(text)
+          PY
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Prepare signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
