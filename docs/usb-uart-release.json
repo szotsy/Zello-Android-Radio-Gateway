@@ -1,10 +1,10 @@
 {
-  "tag_name": "1.10.94",
-  "name": "ORFEUSZ GATEWAY 1.10.94 Station info&Weather FIX",
+  "tag_name": "1.10.95",
+  "name": "Orfeusz Gateway 1.10.95 – Weather & TTS Retry Improvements",
   "prerelease": false,
-  "published_at": "2026-11-29T13:58:04Z",
-  "html_url": "https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.10.94",
-  "apk_asset": "Orfeusz.Gateway_v1.10.94.apk",
+  "published_at": "2026-11-29T15:30:48Z",
+  "html_url": "https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.10.95",
+  "apk_asset": "Orfeusz.Gateway_v1.10.95.apk",
   "adapter_ids": [
     "ftdi-ft232r",
     "ftdi-ft2232h",
