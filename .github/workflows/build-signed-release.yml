@@ -82,7 +82,14 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
           NOTES="$(find source/project -type f -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -print -quit)"
+          FORMATTER="$PROJECT_DIR/scripts/format_release_notes.py"
           if [[ -n "$NOTES" && -s "$NOTES" ]]; then
+            if [[ -f "$FORMATTER" ]]; then
+              python3 "$FORMATTER" "$NOTES"
+            else
+              echo "::error::Collapsible release notes formatter is missing from the source archive."
+              exit 1
+            fi
             gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
           else
             echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
