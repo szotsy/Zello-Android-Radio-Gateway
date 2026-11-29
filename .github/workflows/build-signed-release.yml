@@ -1,8 +1,8 @@
 name: Build signed Android release
 
 on:
-  release:
-    types: [published]
+  # Manual dispatch is intentional: release-tag workflows can contain stale copies
+  # of this file. Always run the signing pipeline from the maintained main branch.
   workflow_dispatch:
     inputs:
       release_tag:
