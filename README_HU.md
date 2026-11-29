@@ -34,7 +34,10 @@ A fenti hivatkozás mindig a legfrissebb stabil kiadás telepítőjét tölti le
 > **Licenc:** az **1.10.75-ös verziótól** a forráskód **GNU GPL-3.0-only** licenc alatt érhető el. A kód a licenc feltételei szerint használható, módosítható és továbbterjeszthető; bináris változat terjesztésekor a GPL forráskódra és licencmegjelölésekre vonatkozó követelményeit is teljesíteni kell. Az 1.10.72–1.10.74 verziókra és a korábbi kiadásokra az eredeti közzétételükkor mellékelt licencfeltételek vonatkoznak. A hivatalos licencszöveg az angol [LICENSE](LICENSE) fájlban található; magyar összefoglaló a [LICENC_HU.md](LICENC_HU.md), a váltás hatóköre a [LICENSING.md](LICENSING.md), a külső összetevők jegyzéke a [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), a márkaszabályzat pedig a [TRADEMARK.md](TRADEMARK.md) fájlban olvasható. A GPL nem ad engedélyt az Orfeusz Gateway név és embléma védjegyszerű használatára.
 
 
-## Letöltés és telepítés
+<details>
+
+<summary><strong>Letöltés és telepítés</strong></summary>
+
 
 **A legtöbb felhasználónak nem kell a forráskódot klónoznia vagy Android Studio-t használnia.** A kész, telepíthető alkalmazást a hivatalos GitHub Releases oldalról töltsd le.
 
@@ -69,7 +72,12 @@ A fenti hivatkozás mindig a legfrissebb stabil kiadás telepítőjét tölti le
 
 Mivel az alkalmazás nem a Google Play Áruházból, hanem közvetlenül a GitHubról települ, az Android vagy a Play Protect figyelmeztetést jeleníthet meg. Ez önmagában nem bizonyítja, hogy az alkalmazás kártékony, de **ne hagyj figyelmen kívül konkrét kártevő-észlelést**. Mindig ellenőrizd a letöltés forrását, és csak a hivatalos [GitHub Releases](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest) oldalról származó fájlt használd.
 
-## Mire szolgál az Orfeusz Gateway?
+</details>
+
+<details>
+
+<summary><strong>Mire szolgál az Orfeusz Gateway?</strong></summary>
+
 
 Az **Orfeusz Gateway** egy Android-alapú rádiós átjáróalkalmazás, amely lehetővé teszi a hagyományos rádióforgalom és a Zello-hálózat kétirányú összekapcsolását.
 
@@ -85,13 +93,23 @@ Az Orfeusz Gateway tehát **összekapcsolja a hagyományos rádiózás egyszerű
 
 > **Fontos – szükséges rádiós hardver:** az alkalmazás használatához nem elegendő egy gyári Baofeng rádió és egy egyszerű csatlakozókábel. **Átalakított Baofeng UV-5R vagy BF-888S rádió szükséges**, továbbá egy külön rádióinterfész és az interfészhez csatlakozó USB–UART adapter. A támogatott és vizsgálat alatt álló adapterek aktuális állapotát a [nyilvános USB–UART kompatibilitási lista](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html) tartalmazza. Vásárlás előtt mindig ezt ellenőrizd, és győződj meg róla, hogy a konkrét adapterpanelen a CTS, GND és RTS jelek ténylegesen elérhetők. A rádióinterfész bekötési rajza és részletes alkatrészlistája már elérhető a [bekötési útmutatóban](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html).
 
-## A régi PC-s Zello-kapuállomások kiváltása
+</details>
+
+<details>
+
+<summary><strong>A régi PC-s Zello-kapuállomások kiváltása</strong></summary>
+
 
 Az Orfeusz Gateway a korábbi, PC-n futó Zello-kliensre épülő rádiós kapuállomások Android-alapú alternatívája. A régi PC-s Zello-kliens kivezetése után sem kell feltétlenül lemondanod a már meglévő rádiós kapuállomásodról: az Orfeusz Gateway segítségével ismét használatba veheted, és a kapuállomás működését egy Android-eszközre helyezheted át.
 
 Így a korábban kiépített rádiós rendszered – megfelelő, kompatibilis rádióval és interfésszel – tovább használható, PC-s Zello-kliens nélkül. **Fontos:** a meglévő hardver közvetlen újrahasználhatósága a kialakításától függ; az alkalmazás jelenleg az átalakított Baofeng UV-5R vagy BF-888S rádióval és USB–UART adapterrel tesztelt; a kompatibilitási listán szereplő, megfelelő CTS/RTS kivezetésekkel rendelkező adapterrel használható.
 
-## Kompakt, önálló mobil kapuállomás – számítógép nélkül
+</details>
+
+<details>
+
+<summary><strong>Kompakt, önálló mobil kapuállomás – számítógép nélkül</strong></summary>
+
 
 Az Orfeusz Gateway egyik legnagyobb előnye, hogy a kapuállomás vezérléséhez nincs szükség külön laptopra vagy asztali számítógépre. **Maga az Androidos telefon futtatja az alkalmazást és látja el a gateway számítási, hálózati és vezérlési feladatait.** A telefonhoz a rádióinterfészt és a megfelelő rádiót kell csatlakoztatni; a működéshez természetesen tápellátásra és internetkapcsolatra is szükség van.
 
@@ -105,7 +123,12 @@ A mobil kialakítás többféle felhasználást tesz lehetővé:
 
 A terepi használatnál a készülékeket védeni kell az esőtől, portól, túlmelegedéstől és mechanikai sérülésektől. A mobiltelefonos kialakítás egyszerűsíti a kapuállomás telepítését, de nem helyettesíti a megfelelő rádiós antennát, a stabil tápellátást és a használati helyen elérhető internetkapcsolatot.
 
-## Szükséges hardver és dokumentáció
+</details>
+
+<details>
+
+<summary><strong>Szükséges hardver és dokumentáció</strong></summary>
+
 
 - Átalakított Baofeng UV-5R vagy BF-888S rádió.
 - Külön rádióinterfész.
@@ -151,7 +174,12 @@ Részletek és a képek a [magyar bekötési útmutatóban](https://szotsy.githu
 - Alapértelmezett ág: `main`
 
 
-## Hardvergaléria
+</details>
+
+<details>
+
+<summary><strong>Hardvergaléria</strong></summary>
+
 
 A következő képek az eredeti Orfeusz Gateway rendszerről készült fényképek alapján, AI segítségével újrarenderelt bemutatóképek. A képek az eredeti rendszer megjelenését és felépítését szemléltetik, azonban az újrarenderelés miatt **az elektromos kapcsolás, a bekötések és az apró elektronikai részletek nem feltétlenül pontosak**. A rádióinterfész bekötési rajza és az alkatrészlista a [magyar bekötési útmutatóban](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) érhető el. Építés előtt mindig ellenőrizd a saját alkatrészeid és rádiód tényleges bekötését.
 
@@ -159,7 +187,12 @@ A következő képek az eredeti Orfeusz Gateway rendszerről készült fénykép
 |---|---|---|
 | ![A teljes Orfeusz Gateway rendszer látványterve](images/Gateway-system-illustration.png) | ![A rádióinterfész látványterve](images/Radio-interface-illustration.png) | ![A rádióinterfész belső részletének látványterve](images/Radio-interface-detail-illustration.png) |
 
-## Képernyőképek
+</details>
+
+<details>
+
+<summary><strong>Képernyőképek</strong></summary>
+
 
 Az alábbi aktuális alkalmazásképernyők a kapuállomás főbb állapotait és beállításait mutatják be.
 
@@ -175,7 +208,12 @@ Az alábbi aktuális alkalmazásképernyők a kapuállomás főbb állapotait é
 |---|---|
 | ![Beállítások](images/Beállítások.jpg) | ![Adásban](images/Adásbanakapu.jpg) |
 
-## Android-biztonsági figyelmeztetések és engedélyek
+</details>
+
+<details>
+
+<summary><strong>Android-biztonsági figyelmeztetések és engedélyek</strong></summary>
+
 
 ### Ha az Android figyelmeztet az alkalmazásra
 
@@ -198,14 +236,24 @@ A hibátlan működéshez az alkalmazás által ténylegesen kért Android-enged
 - Ha korábban megtagadtál egy engedélyt, az Android **Beállítások → Alkalmazások → Orfeusz Gateway → Engedélyek** menüpontjában ellenőrizheted és módosíthatod. A menüpontok neve Android-verziónként és gyártónként eltérhet.
 - Az engedélyeket csak a hivatalos alkalmazásnak add meg, és csak az Android által ténylegesen felkínált kéréseket hagyd jóvá.
 
-## Kiadási állapot
+</details>
+
+<details>
+
+<summary><strong>Kiadási állapot</strong></summary>
+
 
 - A legfrissebb stabil kiadás verziója automatikusan követhető a [GitHub Releases oldalon](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest).
 - Version Code: **100**.
 - A legfrissebb APK a [GitHub Releases oldalról](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest) tölthető le.
 - Új GitHub Release csak a ténylegesen lefordított és ellenőrzött APK-val készüljön.
 
-## 1.10.57 – Kiadási megjegyzések
+</details>
+
+<details>
+
+<summary><strong>1.10.57 – Kiadási megjegyzések</strong></summary>
+
 
 - A háttérszolgáltatás értesítésének címe: **Orfeusz Gateway aktív**.
 - Az értesítésre koppintva megnyílik az Orfeusz Gateway alkalmazás.
@@ -214,7 +262,12 @@ A hibátlan működéshez az alkalmazás által ténylegesen kért Android-enged
 - Az értesítések magyar, angol, német és orosz nyelven érhetők el.
 - A meglévő USB–UART-, RTS-, CTS- és PTT-vezérlési logika változatlan maradt.
 
-## Frissítési rendszer
+</details>
+
+<details>
+
+<summary><strong>Frissítési rendszer</strong></summary>
+
 
 ### Régi telepítések migrációja
 
@@ -228,17 +281,32 @@ Az 1.10.46-tól az alkalmazás a GitHub Releases API-n keresztül keresi a legú
 
 Az alkalmazás a GitHub Release tagjét a telepített Gradle-verzióval hasonlítja össze. APK-assetet csak akkor keres, ha valóban újabb kiadás érhető el.
 
-## Kiadás publikálása
+</details>
+
+<details>
+
+<summary><strong>Kiadás publikálása</strong></summary>
+
 
 A kiadások előkészítésének, ellenőrzésének és publikálásának lépéseit a [RELEASE_PROCESS.md](RELEASE_PROCESS.md) dokumentum tartalmazza. A kiadási folyamat ellenőrzi a verziózott APK-t, létrehozza az állandó nevű letöltési példányt, és SHA-256 ellenőrzőösszeget tesz közzé.
 
-## APK-elnevezés
+</details>
+
+<details>
+
+<summary><strong>APK-elnevezés</strong></summary>
+
 
 A release tag és az APK neve egyezzen a kiadás verziójával. Például az 1.10.50 kiadás APK assetje:
 
 `Orfeusz.Gateway_v1.10.50.apk`
 
-## Tesztelt készülékek
+</details>
+
+<details>
+
+<summary><strong>Tesztelt készülékek</strong></summary>
+
 
 Az alkalmazást az alábbi Android-eszközökön teszteltem:
 
@@ -253,14 +321,24 @@ Az alkalmazást az alábbi Android-eszközökön teszteltem:
 
 A felsorolás a ténylegesen tesztelt készülékeket tartalmazza. Más készülékeken és Android-verziókon a működés nincs automatikusan igazolva.
 
-## Android-verzió kompatibilitás
+</details>
+
+<details>
+
+<summary><strong>Android-verzió kompatibilitás</strong></summary>
+
 
 - **Minimálisan támogatott Android-verzió: Android 6.0 (Marshmallow, API 23).**
 - A forrásprojekt minSdk beállítása alapján az alkalmazás Android 6.0-tól újabb Android-verziókon is telepíthető.
 - Az Android 11-től bevezetett csomagláthatósági szabályokat a Manifestben deklarált Zello-csomaglekérdezések kezelik; ez a régebbi Android-verziók működését nem korlátozza.
 - A minimális Android-verzió a projekt beállítása, nem jelenti azt, hogy minden Android-verzióval és készülékkel külön tesztelve lett. A ténylegesen tesztelt készülékeket a „Tesztelt készülékek” rész sorolja fel.
 
-## 1.10.63 – Kiadási megjegyzések
+</details>
+
+<details>
+
+<summary><strong>1.10.63 – Kiadási megjegyzések</strong></summary>
+
 
 - Új, lépésről lépésre vezető első indítási engedélysegéd.
 - Magyarázatot ad és kéri a mikrofonengedélyt, kezeli az értesítési engedélyt, valamint segít az akkumulátor-optimalizálás alóli kivétel beállításában.
@@ -272,7 +350,12 @@ A felsorolás a ténylegesen tesztelt készülékeket tartalmazza. Más készül
 
 A kiadás APK-ja: [Orfeusz.Gateway_v1.10.63.apk](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/download/1.10.63/Orfeusz.Gateway_v1.10.63.apk).
 
-## 1.10.62 – Kiadási megjegyzések
+</details>
+
+<details>
+
+<summary><strong>1.10.62 – Kiadási megjegyzések</strong></summary>
+
 
 - Nagy képernyőkön (legalább 700 dp rendelkezésre álló szélességnél) kétoszlopos elrendezés: bal oldalon az USB–UART-, rádió- és Zello-állapotjelzések, jobb oldalon a kezelőgombok.
 - Keskeny, telefonos képernyőkön megmarad az eredeti egyoszlopos elrendezés.
@@ -285,26 +368,46 @@ A kiadás APK-ja: [Orfeusz.Gateway_v1.10.63.apk](https://github.com/szotsy/Zello
 
 A kiadás APK-ja: [Orfeusz.Gateway_v1.10.62.apk](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/download/1.10.62/Orfeusz.Gateway_v1.10.62.apk).
 
-## Hardverkompatibilitás
+</details>
+
+<details>
+
+<summary><strong>Hardverkompatibilitás</strong></summary>
+
 
 **USB–UART adapterek:** a kompatibilitási lista mutatja az igazolt, tesztelés alatt álló és még nem igazolt típusokat.
 
 Vásárlás előtt ellenőrizd a [nyilvános USB–UART kompatibilitási listát](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html). Az adapterpanelnek a CTS, GND és RTS jeleket ténylegesen ki kell vezetnie.
 
-## USB–UART adapter-kompatibilitás és vizsgálati kérelem
+</details>
+
+<details>
+
+<summary><strong>USB–UART adapter-kompatibilitás és vizsgálati kérelem</strong></summary>
+
 
 Az adapterek neveit, azonosítóit, tesztállapotát és megjegyzéseit a [központi USB–UART kompatibilitási nyilvántartás](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html) szolgáltatja. Ez az egyetlen hiteles adatforrás; vásárlás előtt mindig ezt ellenőrizd.
 
 Új adapter vizsgálatát a [kompatibilitási kérelem űrlapján](https://github.com/szotsy/Zello-Android-Radio-Gateway/issues/new?template=usb_uart_compatibility.yml) kérheted. A kérelmek GitHub Issue-ként követhetők.
 
-## Üzembiztonság
+</details>
+
+<details>
+
+<summary><strong>Üzembiztonság</strong></summary>
+
 
 - Az USB–UART RTS/CTS és PTT vezérlés a kapuállomás kritikus működési része.
 - Más funkciók vagy felületi elemek módosításakor a rádióvezérlési logikát nem szabad indokolatlanul megváltoztatni.
 - A „Zello telepítve” jelzés nem bizonyítja az élő Zello-kapcsolatot.
 - A frissítés kézzel indítható; automatikus háttér-ellenőrzés és automatikus telepítés nincs.
 
-## Fejlesztési szabályok
+</details>
+
+<details>
+
+<summary><strong>Fejlesztési szabályok</strong></summary>
+
 
 - A Gradle `versionName` és `versionCode`, az alkalmazásban megjelenő verzió, a diagnosztikai napló és a kiadási leírás legyen összhangban.
 - Az alkalmazás verzióját a kód a Gradle által generált BuildConfig adatokból olvassa.
@@ -313,12 +416,24 @@ Az adapterek neveit, azonosítóit, tesztállapotát és megjegyzéseit a [közp
 
 
 
-## Licenc és közreműködés
+</details>
+
+<details>
+
+<summary><strong>Licenc és közreműködés</strong></summary>
+
 
 A GitHub-repó nyilvános, de ez **nem jelent szabad módosítási vagy továbbfejlesztési engedélyt**. A projekt egyedi felhasználási licencet alkalmaz, nem OSI-minősítésű nyílt forráskódú licencet. A forráskód megtekinthető és letölthető; módosítása, átdolgozása és módosított változat terjesztése kizárólag a jogosult előzetes írásbeli engedélyével lehetséges. A módosítatlan APK használatára és változatlan továbbadására a LICENSE fájlban rögzített feltételek vonatkoznak.
 
-## Védjegynyilatkozat és függetlenség
+</details>
+
+<details>
+
+<summary><strong>Védjegynyilatkozat és függetlenség</strong></summary>
+
 
 Az **Orfeusz Gateway független, külső fejlesztésű projekt**, amelyet ingyenesen terjesztek. Az alkalmazásért nem kérek vételárat vagy licencdíjat. A projekt nem áll kapcsolatban a Zello, Inc. vállalattal, nem annak hivatalos terméke, és nem rendelkezik a Zello hivatalos támogatásával, szponzorációjával vagy jóváhagyásával.
 
 A **Zello** név és a kapcsolódó védjegyek jogosultja a Zello, Inc. A megnevezést kizárólag a kompatibilitás és a kapcsolódó funkcionalitás tényszerű leírására használom. Az Orfeusz Gateway név, arculat és projekt önálló; a megjelenítés nem sugall hivatalos partnerséget vagy jóváhagyást.
+
+</details>
