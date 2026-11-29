@@ -59,7 +59,7 @@ def render(lines: list[str]) -> str:
             current_title = f"{emoji} {label}"
             continue
 
-        if current_title is None and EXTRA_RE.match(line):
+        if EXTRA_RE.match(line):
             flush()
             current_title = line.strip().rstrip(":")
             continue
