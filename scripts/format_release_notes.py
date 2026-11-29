@@ -18,12 +18,12 @@ LANGUAGES = {
 }
 
 LANGUAGE_RE = re.compile(
-    r"^\\s*(?:(?:🇭🇺|🇬🇧|🇩🇪|🇷🇺)\\s*)?"
+    r"^\s*(?:(?:🇭🇺|🇬🇧|🇩🇪|🇷🇺)\s*)?"
     r"(MAGYAR|HUNGARIAN|ENGLISH|ANGOL|DEUTSCH|GERMAN|NÉMET|РУССКИЙ|RUSSIAN|OROSZ)"
-    r"\\s*$",
+    r"\s*$",
     re.IGNORECASE,
 )
-EXTRA_RE = re.compile(r"^\\s*(UI\\s*/\\s*TTS|[A-ZÁÉÍÓÖŐÚÜŰ][^:]{2,60} javítás)\\b.*:?\\s*$", re.IGNORECASE)
+EXTRA_RE = re.compile(r"^\s*(UI\s*/\s*TTS|[A-ZÁÉÍÓÖŐÚÜŰ][^:]{2,60} javítás)\b.*:?\s*$", re.IGNORECASE)
 
 
 def escape_summary(value: str) -> str:
@@ -45,7 +45,7 @@ def render(lines: list[str]) -> str:
     def flush():
         nonlocal current_title, current_lines
         if current_title:
-            body = "\\n".join(current_lines).strip()
+            body = "\n".join(current_lines).strip()
             sections.append((current_title, body))
         current_title = None
         current_lines = []
@@ -72,16 +72,16 @@ def render(lines: list[str]) -> str:
     flush()
 
     if not sections:
-        body = "\\n".join(lines).strip()
+        body = "\n".join(lines).strip()
         if not body:
             return ""
         return (
-            "<details>\\n<summary><strong>Release notes</strong></summary>\\n\\n"
-            + body + "\\n\\n</details>"
+            "<details>\n<summary><strong>Release notes</strong></summary>\n\n"
+            + body + "\n\n</details>"
         )
 
     output = []
-    intro_text = "\\n".join(intro).strip()
+    intro_text = "\n".join(intro).strip()
     if intro_text:
         output.append(intro_text)
         output.append("")
@@ -94,7 +94,7 @@ def render(lines: list[str]) -> str:
         output.append("</details>")
         output.append("")
 
-    return "\\n".join(output).strip() + "\\n"
+    return "\n".join(output).strip() + "\n"
 
 
 def main():
