@@ -18,7 +18,7 @@ LANGUAGES = {
 }
 
 LANGUAGE_RE = re.compile(
-    r"^\s*(?:(?:🇭🇺|🇬🇧|🇩🇪|🇷🇺)\s*)?"
+    r"^\s*(?:#{1,6}\s*)?(?:(?:🇭🇺|🇬🇧|🇩🇪|🇷🇺)\s*)?"
     r"(MAGYAR|HUNGARIAN|ENGLISH|ANGOL|DEUTSCH|GERMAN|NÉMET|РУССКИЙ|RUSSIAN|OROSZ)"
     r"\s*$",
     re.IGNORECASE,
