@@ -39,6 +39,9 @@ jobs:
           echo "source=Orfeusz.Gateway_Source_v${TAG}.zip" >> "$GITHUB_OUTPUT"
           echo "apk=Orfeusz.Gateway_v${TAG}.apk" >> "$GITHUB_OUTPUT"
 
+      - name: Check out repository tools
+        uses: actions/checkout@v4
+
       # The current Android SDK command-line tools require JDK 17.
       - name: Set up Java 17 for Android SDK
         uses: actions/setup-java@v5
@@ -99,6 +102,11 @@ jobs:
           # source-folder created by the ZIP archive. Locate them recursively.
           NOTES="$(find source/project -type f -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -print -quit)"
           if [[ -n "$NOTES" && -s "$NOTES" ]]; then
+            if [[ ! -s "scripts/format_release_notes.py" ]]; then
+              echo "::error::Release notes formatter is missing from the checked-out repository."
+              exit 1
+            fi
+            python3 scripts/format_release_notes.py "$NOTES"
             gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
           else
             echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
