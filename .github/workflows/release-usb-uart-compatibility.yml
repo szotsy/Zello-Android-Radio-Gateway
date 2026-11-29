@@ -42,17 +42,40 @@ jobs:
         id: release
         env:
           INPUT_TAG: ${{ inputs.tag }}
-          BUILD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          BUILD_TITLE: ${{ github.event.workflow_run.display_title }}
+          BUILD_STARTED_AT: ${{ github.event.workflow_run.run_started_at }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           TAG="$INPUT_TAG"
-          if [[ -z "$TAG" ]]; then
-            TAG="$BUILD_BRANCH"
+
+          # workflow_run.head_branch is the source branch (usually "main"),
+          # not the release tag. Prefer the explicit version in the build run name.
+          if [[ -z "$TAG" && "$BUILD_TITLE" =~ ([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+            TAG="${BASH_REMATCH[1]}"
           fi
+
+          # Backward-compatible fallback for older build runs without a versioned run name:
+          # select the release whose signed APK was uploaded during this build.
+          if [[ -z "$TAG" && -n "$BUILD_STARTED_AT" ]]; then
+            TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '
+              [ .[]
+                | select(any(.assets[]?;
+                    (.name | test("^Orfeusz\\.Gateway_v[0-9]+\\.[0-9]+\\.[0-9]+\\.apk$"))
+                    and (.updated_at >= "'"$BUILD_STARTED_AT"'")
+                  ))
+              ]
+              | sort_by(.updated_at)
+              | last
+              | .tag_name // empty
+            ')"
+          fi
+
           if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Could not resolve a valid release tag (got: $TAG)."
+            echo "::error::Could not resolve a valid release tag (got: $TAG; build title: $BUILD_TITLE)."
             exit 1
           fi
+          echo "Resolved release tag: $TAG"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Regenerate central-registry outputs
