@@ -31,7 +31,7 @@ release build workflow builds from that archive.
 
 1. Create a GitHub Release using the version tag.
 2. Attach the matching source archive `Orfeusz.Gateway_Source_v<TAG>.zip`.
-3. Attach the versioned APK and release notes.
+3. Attach the versioned APK and the plain-text multilingual release notes file (`RELEASE_NOTES_<TAG>.txt`). The signed-release workflow automatically formats language sections and supplemental fix sections as collapsible GitHub Release sections using `scripts/format_release_notes.py`; do not add `<details>` tags manually to the source TXT file.
 4. Publish the release only after confirming both the source archive and APK
    assets are present, correctly named, and correspond to the same source revision.
 5. Keep the source archive available alongside the binary for GPL recipients.
