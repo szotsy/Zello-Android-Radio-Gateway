@@ -32,7 +32,10 @@ The link above always downloads the installer from the latest stable release. Yo
 > **Licence:** starting with version **1.10.75**, the source code is distributed under **GNU GPL-3.0-only**. You may use, modify and redistribute covered code under that licence, including its source-code and notice requirements when distributing binaries. Versions 1.10.75–1.10.74 and earlier releases remain under the terms that accompanied their original publication. See [LICENSE](LICENSE), [licensing scope](LICENSING.md), the [Hungarian guide](LICENC_HU.md), [third-party notices](THIRD_PARTY_LICENSES.md), and [trademark policy](TRADEMARK.md). The Orfeusz Gateway name and logo are not licensed by the GPL.
 
 
-## Download and installation
+<details>
+
+<summary><strong>Download and installation</strong></summary>
+
 
 **Most users do not need to clone the source code or use Android Studio.** Download the ready-to-install APK from the official GitHub Releases page.
 
@@ -66,7 +69,12 @@ The link above always downloads the installer from the latest stable release. Yo
 
 Because the app is installed directly from GitHub rather than the Google Play Store, Android or Play Protect may display a warning. This alone does not prove that the app is malicious, but **do not ignore a specific malware detection**. Always verify the download source and use only files published on the official [GitHub Releases](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest) page.
 
-## What is Orfeusz Gateway for?
+</details>
+
+<details>
+
+<summary><strong>What is Orfeusz Gateway for?</strong></summary>
+
 
 **Orfeusz Gateway** is an Android-based radio gateway application that enables two-way communication between conventional radio traffic and the Zello network.
 
@@ -82,19 +90,34 @@ Orfeusz Gateway therefore **combines the simplicity of conventional radio with t
 
 > **Important – additional radio hardware required:** a stock Baofeng radio and a simple connection cable are not sufficient. The setup requires a **modified Baofeng UV-5R or BF-888S radio**, a separate radio interface, and a USB–UART adapter connected to that interface. The current status of verified and under-test adapters is published in the [USB–UART compatibility list](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility-en.html). Always check it before purchasing and make sure the exact breakout board physically exposes CTS, GND and RTS. The radio interface wiring diagram and parts list are available in the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html); the [Hungarian guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) is also available.
 
-## USB–UART adapter compatibility and testing requests
+</details>
+
+<details>
+
+<summary><strong>USB–UART adapter compatibility and testing requests</strong></summary>
+
 
 Adapter names, identifiers, test status and notes are supplied by the [central USB–UART compatibility registry](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility-en.html). This is the single source of truth; always check it before purchasing.
 
 Request an evaluation through the [USB–UART compatibility request form](https://github.com/szotsy/Zello-Android-Radio-Gateway/issues/new?template=usb_uart_compatibility.yml). Requests are tracked as GitHub Issues.
 
-## Replacing legacy PC-based Zello gateways
+</details>
+
+<details>
+
+<summary><strong>Replacing legacy PC-based Zello gateways</strong></summary>
+
 
 Orfeusz Gateway is an Android-based alternative to legacy radio gateways built around the PC version of the Zello client. With the retirement of the old PC client, you do not necessarily have to abandon a radio gateway you already own: Orfeusz Gateway can bring a compatible existing setup back into service by moving the gateway operation to an Android device.
 
 This lets you continue using your previously built radio system without relying on the PC-based Zello client, provided that its radio and interface hardware are compatible. **Important:** direct reuse depends on the existing hardware design; the application has currently been tested with a modified Baofeng UV-5R or BF-888S radio and a USB–UART adapter; operation depends on selecting an adapter from the compatibility list with the required CTS/RTS signals physically exposed.
 
-## Compact, self-contained mobile gateway – no PC required
+</details>
+
+<details>
+
+<summary><strong>Compact, self-contained mobile gateway – no PC required</strong></summary>
+
 
 One of the key advantages of Orfeusz Gateway is that the gateway does not require a separate laptop or desktop computer for operation. **The Android phone itself runs the application and performs the gateway's computing, networking and control tasks.** The radio interface and a compatible radio are connected to the phone; a suitable power source and internet connection are still required.
 
@@ -108,7 +131,12 @@ The mobile design supports several practical deployment scenarios:
 
 For field use, the equipment must be protected against rain, dust, overheating and mechanical damage. The phone-based design simplifies deployment, but it does not replace a suitable radio antenna, reliable power and an internet connection at the operating location.
 
-## Required hardware and upcoming documentation
+</details>
+
+<details>
+
+<summary><strong>Required hardware and upcoming documentation</strong></summary>
+
 
 - Modified Baofeng UV-5R or BF-888S radio.
 - Separate radio interface.
@@ -154,7 +182,12 @@ See the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gate
 **Package:** `com.videotourzala.zellogateway`
 
 
-## Hardware gallery
+</details>
+
+<details>
+
+<summary><strong>Hardware gallery</strong></summary>
+
 
 The following presentation images were AI-re-rendered from photographs of the original Orfeusz Gateway system. They illustrate the appearance and general layout of the real system; however, due to the AI re-rendering, **the electrical circuit, wiring and small electronic details may not be accurate**. The radio interface wiring diagram and parts list are available in the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html). Use the verified diagram and check the actual pinout of your own components before assembly.
 
@@ -162,7 +195,12 @@ The following presentation images were AI-re-rendered from photographs of the or
 |---|---|---|
 | ![Orfeusz Gateway complete system concept](images/Gateway-system-illustration.png) | ![Radio interface concept](images/Radio-interface-illustration.png) | ![Radio interface internal detail concept](images/Radio-interface-detail-illustration.png) |
 
-## Screenshots
+</details>
+
+<details>
+
+<summary><strong>Screenshots</strong></summary>
+
 
 The following current application screenshots show the main gateway states and settings.
 
@@ -178,7 +216,12 @@ The following current application screenshots show the main gateway states and s
 |---|---|
 | ![Settings](images/Beállítások.jpg) | ![Transmitting](images/Adásbanakapu.jpg) |
 
-## Android security warnings and permissions
+</details>
+
+<details>
+
+<summary><strong>Android security warnings and permissions</strong></summary>
+
 
 ### If Android displays a security warning
 
@@ -201,14 +244,24 @@ For the application to work correctly, grant the Android permissions that it act
 - If you previously denied a permission, review it under **Android Settings → Apps → Orfeusz Gateway → Permissions**. Menu names may vary by Android version and device manufacturer.
 - Grant permissions only to the official app, and approve only prompts that Android actually displays.
 
-## Current release and source status
+</details>
+
+<details>
+
+<summary><strong>Current release and source status</strong></summary>
+
 
 - The latest stable release version is available automatically on the [GitHub Releases page](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest).
 - Version Code: **100**.
 - The latest APK is available on the [GitHub Releases page](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest).
 - Publish a new GitHub Release only after the APK has been built and verified.
 
-## 1.10.57 – Release notes
+</details>
+
+<details>
+
+<summary><strong>1.10.57 – Release notes</strong></summary>
+
 
 - Updated the foreground service notification title to **Orfeusz Gateway active**.
 - Tapping the notification opens the Orfeusz Gateway application.
@@ -217,7 +270,12 @@ For the application to work correctly, grant the Android permissions that it act
 - Notifications are available in Hungarian, English, German and Russian.
 - Existing USB–UART, RTS, CTS and PTT control logic remains unchanged.
 
-## Update architecture
+</details>
+
+<details>
+
+<summary><strong>Update architecture</strong></summary>
+
 
 ### Legacy migration path
 
@@ -231,11 +289,21 @@ Starting with 1.10.46, the app checks the latest stable GitHub Release through t
 
 Newer app versions do not need `update.json` to discover subsequent releases. The app compares the release tag with its installed Gradle version and only looks for an APK asset when a newer release is available.
 
-## Publishing a release
+</details>
+
+<details>
+
+<summary><strong>Publishing a release</strong></summary>
+
 
 See [RELEASE_PROCESS.md](RELEASE_PROCESS.md) for the build, device-verification and publishing checklist. The release workflow validates the versioned APK, creates the stable-name download asset and publishes a SHA-256 checksum.
 
-## Release asset naming
+</details>
+
+<details>
+
+<summary><strong>Release asset naming</strong></summary>
+
 
 For a release tag such as `1.10.50`, the APK asset must be named exactly:
 
@@ -243,7 +311,12 @@ For a release tag such as `1.10.50`, the APK asset must be named exactly:
 
 The release tag and APK asset filename are separate values and both must match the intended release.
 
-## Tested devices
+</details>
+
+<details>
+
+<summary><strong>Tested devices</strong></summary>
+
 
 I have tested the application on the following Android devices:
 
@@ -258,14 +331,24 @@ I have tested the application on the following Android devices:
 
 This list includes devices that have actually been tested. Compatibility with other devices and Android versions is not implied.
 
-## Android version compatibility
+</details>
+
+<details>
+
+<summary><strong>Android version compatibility</strong></summary>
+
 
 - **Minimum supported Android version: Android 6.0 (Marshmallow, API 23).**
 - The source project's minSdk setting allows installation on Android 6.0 and newer versions.
 - Zello package visibility queries are declared in the manifest for Android 11 and later; this does not restrict operation on older Android versions.
 - The minimum Android version is a project configuration requirement, not a claim that every Android release or device has been individually tested. See “Tested devices” for the devices actually tested.
 
-## 1.10.63 – Release notes
+</details>
+
+<details>
+
+<summary><strong>1.10.63 – Release notes</strong></summary>
+
 
 - Added a guided first-launch permission assistant with clear explanations.
 - Guides microphone and notification permissions and battery-optimization exemption.
@@ -277,7 +360,12 @@ This list includes devices that have actually been tested. Compatibility with ot
 
 APK: [Orfeusz.Gateway_v1.10.63.apk](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/download/1.10.63/Orfeusz.Gateway_v1.10.63.apk).
 
-## 1.10.62 – Release notes
+</details>
+
+<details>
+
+<summary><strong>1.10.62 – Release notes</strong></summary>
+
 
 - Large screens (available width of at least 700 dp) use a two-column layout: USB–UART, radio and Zello status indicators on the left; action buttons on the right.
 - Narrow phone screens retain the original single-column layout.
@@ -290,7 +378,12 @@ APK: [Orfeusz.Gateway_v1.10.63.apk](https://github.com/szotsy/Zello-Android-Radi
 
 APK: [Orfeusz.Gateway_v1.10.62.apk](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/download/1.10.62/Orfeusz.Gateway_v1.10.62.apk).
 
-## Hardware compatibility
+</details>
+
+<details>
+
+<summary><strong>Hardware compatibility</strong></summary>
+
 
 ### 🇬🇧 English
 
@@ -310,25 +403,47 @@ Der aktuelle Prüfstatus der USB–UART-Adapter ist in der öffentlichen Kompati
 
 Актуальный статус проверки USB–UART адаптеров указан в публичном списке совместимости. Перед покупкой проверьте список и наличие реально выведенных линий CTS/RTS на конкретной плате адаптера.
 
-## Radio gateway safety
+</details>
+
+<details>
+
+<summary><strong>Radio gateway safety</strong></summary>
+
 
 - USB–UART RTS/CTS and PTT control are safety-critical to the gateway operation.
 - Do not change the radio-control logic as part of unrelated UI, updater or documentation work.
 - The Zello installation reminder is not proof of a live Zello server connection.
 - Updates are manually initiated; automatic background update checks and automatic installation are intentionally not used.
 
-## Development notes
+</details>
+
+<details>
+
+<summary><strong>Development notes</strong></summary>
+
 
 The AndroidIDE source project is prepared separately as a versioned ZIP package. The source project is versioned separately; release build and device verification are completed before publication. Keep the Gradle `versionName`, `versionCode`, in-app version display, diagnostic output and release notes synchronized.
 
 
 
-## Licence and contributions
+</details>
+
+<details>
+
+<summary><strong>Licence and contributions</strong></summary>
+
 
 The GitHub repository is public, but **public visibility does not grant permission to modify or build derivative versions**. This project uses a custom licence and is not distributed under an OSI-approved open-source licence. The source code may be viewed and downloaded; modification, adaptation and distribution of modified versions require the rights holder's prior written permission. Use and unchanged redistribution of the unmodified APK are governed by the terms in the LICENSE file.
 
-## Trademark disclaimer and independence
+</details>
+
+<details>
+
+<summary><strong>Trademark disclaimer and independence</strong></summary>
+
 
 **Orfeusz Gateway is an independent third-party project**, distributed free of charge. No purchase price or licence fee is charged for the application. The project is not affiliated with Zello, Inc., is not an official Zello product, and is not sponsored, endorsed or officially supported by Zello.
 
 The **Zello** name and related trademarks are the property of Zello, Inc. The name is used solely to describe compatibility and related functionality accurately. The Orfeusz Gateway name, branding and project are independent and do not imply an official partnership or endorsement.
+
+</details>
