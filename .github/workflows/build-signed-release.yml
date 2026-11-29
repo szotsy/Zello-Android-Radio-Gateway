@@ -1,7 +1,9 @@
 name: Build signed Android release
 
 on:
-  # Build automatically when a GitHub Release is published.
+  # Build automatically for both stable and pre-releases.
+  # GitHub's published event covers normal releases and pre-releases,
+  # including drafts that are published directly as pre-releases.
   # Keep manual dispatch for rebuilds and troubleshooting.
   release:
     types: [published]
