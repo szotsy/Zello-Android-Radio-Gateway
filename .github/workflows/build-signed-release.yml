@@ -41,8 +41,10 @@ jobs:
           echo "source=Orfeusz.Gateway_Source_v${TAG}.zip" >> "$GITHUB_OUTPUT"
           echo "apk=Orfeusz.Gateway_v${TAG}.apk" >> "$GITHUB_OUTPUT"
 
-      - name: Check out repository tools
+      - name: Check out maintained workflow tools from main
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       # The current Android SDK command-line tools require JDK 17.
       - name: Set up Java 17 for Android SDK
