@@ -233,28 +233,49 @@ Samsung Galaxy S23<br>Samsung Galaxy Tab A7<br>Xiaomi Redmi Note 8<br>Xiaomi Red
       }catch(_){}
     }
     if(notesEl){
-      const marker='🇬🇧 English';
-      const chunk=body.split(/\n\s*---\s*\n/).find(part=>part.includes(marker));
-      if(!chunk){notesEl.textContent='Release notes are currently unavailable.';return;}
-      const lines=chunk.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+      const sectionMarker="🇬🇧 English";
+      const decodeEntities=(value)=>{
+        const textarea=document.createElement('textarea');
+        textarea.innerHTML=value;
+        return textarea.value;
+      };
+      const getLanguageSection=(releaseBody)=>{
+        const details=/<details\\b[^>]*>\\s*<summary\\b[^>]*>([\\s\\S]*?)<\\/summary>([\\s\\S]*?)<\\/details>/gi;
+        let match;
+        while((match=details.exec(releaseBody))!==null){
+          const heading=decodeEntities(match[1].replace(/<[^>]*>/g,'')).trim();
+          if(heading.includes(sectionMarker))return match[2];
+        }
+        return releaseBody.split(/\\n\\s*---\\s*\\n/).find(part=>part.includes(sectionMarker))||'';
+      };
+      let section=getLanguageSection(body);
+      if(!section){notesEl.textContent="Release notes are currently unavailable.";return;}
+      section=section
+        .replace(/<br\\s*\\/?>/gi,'\\n')
+        .replace(/<li\\b[^>]*>/gi,'- ')
+        .replace(/<\\/(?:p|li|h[1-6])\\s*>/gi,'\\n')
+        .replace(/<[^>]*>/g,'');
+      section=decodeEntities(section);
+      const lines=section.split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean);
       const nodes=[];
       let list=null;
-      for(const line of lines){
-        if(line===marker||/^Orfeusz Gateway\s+/i.test(line))continue;
-        if(/^[-*]\s+/.test(line)){
+      for(let line of lines){
+        if(line.includes(sectionMarker)||/^Orfeusz Gateway\\s+/i.test(line))continue;
+        line=line.replace(/\\*\\*(.*?)\\*\\*/g,'$1');
+        if(/^[-*]\\s+/.test(line)){
           if(!list){list=document.createElement('ul');nodes.push(list);}
           const item=document.createElement('li');
-          item.textContent=line.replace(/^[-*]\s+/,'');
+          item.textContent=line.replace(/^[-*]\\s+/,'');
           list.append(item);
         }else{
           list=null;
-          if(/^#{1,3}\s+/.test(line)){
+          if(/^#{1,3}\\s+/.test(line)){
             const heading=document.createElement('h3');
-            heading.textContent=line.replace(/^#{1,3}\s+/,'');
+            heading.textContent=line.replace(/^#{1,3}\\s+/,'');
             nodes.push(heading);
           }else{
             const paragraph=document.createElement('p');
-            paragraph.textContent=line.replace(/^\*\*(.*?)\*\*:?\s*/,'$1: ');
+            paragraph.textContent=line;
             nodes.push(paragraph);
           }
         }
