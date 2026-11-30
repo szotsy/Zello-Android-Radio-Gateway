@@ -1,6 +1,10 @@
 name: Build signed Android release
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-signed-release.yml'
   release:
     types: [published]
   workflow_dispatch:
@@ -26,6 +30,8 @@ jobs:
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             TAG="$INPUT_RELEASE_TAG"
+          elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            TAG="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)"
           else
             TAG="$GITHUB_REF_NAME"
           fi
