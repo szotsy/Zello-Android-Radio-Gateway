@@ -1,16 +1,12 @@
 name: Build signed Android release
 
 on:
-  # Build automatically for both stable and pre-releases.
-  # GitHub's published event covers normal releases and pre-releases,
-  # including drafts that are published directly as pre-releases.
-  # Keep manual dispatch for rebuilds and troubleshooting.
   release:
     types: [published]
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing release tag to build (for example: 1.10.67)"
+        description: "Existing release tag to build (for example: 1.10.97)"
         required: true
         type: string
 
@@ -21,7 +17,7 @@ jobs:
   build-and-sign:
     runs-on: ubuntu-latest
     steps:
-      - name: Resolve release tag
+      - name: Resolve release tag and source asset
         id: release
         env:
           INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
@@ -30,33 +26,44 @@ jobs:
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             TAG="$INPUT_RELEASE_TAG"
-          elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            TAG="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)"
           else
             TAG="$GITHUB_REF_NAME"
           fi
-          if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if [[ ! "$TAG" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]; then
             echo "::error::Release tag must use MAJOR.MINOR.PATCH format."
             exit 1
           fi
+
+          ASSETS="$(gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name')"
+          SOURCE=""
+          for CANDIDATE in "Orfeusz_Gateway_${TAG}.zip" "Orfeusz.Gateway_Source_v${TAG}.zip"; do
+            if grep -Fxq "$CANDIDATE" <<< "$ASSETS"; then
+              SOURCE="$CANDIDATE"
+              break
+            fi
+          done
+          if [[ -z "$SOURCE" ]]; then
+            echo "::error::No recognized source ZIP asset found in release $TAG. Available assets:"
+            printf '%s\\n' "$ASSETS"
+            exit 1
+          fi
+
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "source=Orfeusz.Gateway_Source_v${TAG}.zip" >> "$GITHUB_OUTPUT"
+          echo "source=$SOURCE" >> "$GITHUB_OUTPUT"
           echo "apk=Orfeusz.Gateway_v${TAG}.apk" >> "$GITHUB_OUTPUT"
+          echo "Using source asset: $SOURCE"
 
       - name: Check out maintained workflow tools from main
         uses: actions/checkout@v4
         with:
           ref: main
 
-      # The current Android SDK command-line tools require JDK 17.
       - name: Set up Java 17 for Android SDK
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      # GitHub-hosted Ubuntu images already include Android command-line tools.
-      # Avoid setup-android@v3: it requests the removed legacy "tools" package.
       - name: Accept Android SDK licenses and install build tools
         shell: bash
         run: |
@@ -70,30 +77,29 @@ jobs:
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Download source archive from release
+      - name: Download and validate source archive
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_ASSET: ${{ steps.release.outputs.source }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
         run: |
           mkdir -p source
-          gh release download "${{ steps.release.outputs.tag }}" \
-            --repo "${{ github.repository }}" \
-            --pattern "${{ steps.release.outputs.source }}" \
+          gh release download "$RELEASE_TAG" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern "$SOURCE_ASSET" \
             --dir source
-          test -s "source/${{ steps.release.outputs.source }}"
-          unzip -q "source/${{ steps.release.outputs.source }}" -d source/project
+          test -s "source/$SOURCE_ASSET"
+          unzip -q "source/$SOURCE_ASSET" -d source/project
           WRAPPER="$(find source/project -type f -name gradlew -print -quit)"
           if [[ -z "$WRAPPER" ]]; then
-            echo "::error::The source ZIP does not contain gradlew."
+            echo "::error::The selected ZIP does not contain gradlew; it is not a buildable source archive."
             exit 1
           fi
           PROJECT_DIR="$(dirname "$WRAPPER")"
           test -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties"
           test -f "$PROJECT_DIR/app/build.gradle"
-
-          # GPL-3.0-only licensing starts with the first post-transition release.
-          # Keep historical release rebuilds possible, but require the full
-          # corresponding-source notices for 1.10.75 and every later version.
-          IFS=. read -r MAJOR MINOR PATCH <<< "${{ steps.release.outputs.tag }}"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$RELEASE_TAG"
           if (( MAJOR > 1 || (MAJOR == 1 && MINOR > 10) || (MAJOR == 1 && MINOR == 10 && PATCH >= 75) )); then
             test -s "$PROJECT_DIR/LICENSE" || { echo "::error::GPL release source archive is missing LICENSE."; exit 1; }
             grep -q "GNU GENERAL PUBLIC LICENSE" "$PROJECT_DIR/LICENSE" || { echo "::error::LICENSE is not the expected GNU GPL text."; exit 1; }
@@ -101,21 +107,16 @@ jobs:
             test -s "$PROJECT_DIR/NOTICE" || { echo "::error::GPL release source archive is missing NOTICE."; exit 1; }
             test -s "$PROJECT_DIR/THIRD_PARTY_LICENSES.md" || { echo "::error::GPL release source archive is missing THIRD_PARTY_LICENSES.md."; exit 1; }
           fi
-
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          # Release notes may be at the project root or inside a top-level
-          # source-folder created by the ZIP archive. Locate them recursively.
-          NOTES="$(find source/project -type f -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -print -quit)"
+          NOTES="$(find source/project -type f -name "RELEASE_NOTES_${RELEASE_TAG}.txt" -print -quit)"
           if [[ -n "$NOTES" && -s "$NOTES" ]]; then
             if [[ ! -s "scripts/format_release_notes.py" ]]; then
-              echo "::error::Release notes formatter is missing from the checked-out repository."
+              echo "::error::Release notes formatter is missing from main."
               exit 1
             fi
             python3 scripts/format_release_notes.py "$NOTES"
-            gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
-          else
-            echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
+            gh release edit "$RELEASE_TAG" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
           fi
 
       - name: Prepare signing keystore
