@@ -31,7 +31,8 @@ jobs:
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             TAG="$INPUT_RELEASE_TAG"
           elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            TAG="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)"
+            TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate --jq '[.[] | select(.draft == false)] | sort_by(.published_at) | reverse | .[0].tag_name')"
+            echo "Selected latest published release tag: $TAG"
           else
             TAG="$GITHUB_REF_NAME"
           fi
