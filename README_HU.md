@@ -76,6 +76,26 @@ Mivel az alkalmazás nem a Google Play Áruházból, hanem közvetlenül a GitHu
 
 <details>
 
+<summary><strong>OG Remote – böngészős távoli felügyelet</strong></summary>
+
+Az **OG Remote** segítségével egy másik eszköz böngészőjéből, helyi hálózaton keresztül felügyelheted és kezelheted az Orfeusz Gateway kapuállomást. A felügyelethez használt eszközre nem kell külön alkalmazást telepíteni.
+
+A Gateway futhat telefonon, táblagépen vagy állandóan telepített Android-eszközön. Az állapotát PC-ről, laptopról vagy másik telefonról is ellenőrizheted anélkül, hogy fizikailag hozzá kellene férned a Gateway-t futtató készülékhez.
+
+[**OG Remote – részletes bemutató és útmutató**](https://szotsy.github.io/Zello-Android-Radio-Gateway/remote.html)
+
+![OG Remote – Gateway áttekintés](images/OGR1.jpg)
+
+![OG Remote – eszköz- és kapcsolatállapot](images/OGR2.jpg)
+
+![OG Remote – távoli vezérlés](images/OGR3.jpg)
+
+![OG Remote – diagnosztika](images/OGR4.jpg)
+
+</details>
+
+<details>
+
 <summary><strong>Mire szolgál az Orfeusz Gateway?</strong></summary>
 
 
