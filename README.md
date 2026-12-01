@@ -73,6 +73,26 @@ Because the app is installed directly from GitHub rather than the Google Play St
 
 <details>
 
+<summary><strong>OG Remote – browser-based remote monitoring</strong></summary>
+
+**OG Remote** lets you monitor and manage an Orfeusz Gateway station from another device's browser over your local network. No separate app is required on the monitoring device.
+
+The Gateway can run on a phone, tablet or permanently installed Android device. Check its status from a PC, laptop or another phone without physically accessing the Android device.
+
+[**OG Remote – full guide and details**](https://szotsy.github.io/Zello-Android-Radio-Gateway/remote-en.html)
+
+![OG Remote – Gateway overview](images/OGR1.jpg)
+
+![OG Remote – device and connection status](images/OGR2.jpg)
+
+![OG Remote – remote controls](images/OGR3.jpg)
+
+![OG Remote – diagnostics](images/OGR4.jpg)
+
+</details>
+
+<details>
+
 <summary><strong>What is Orfeusz Gateway for?</strong></summary>
 
 
