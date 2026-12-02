@@ -1,4 +1,5 @@
 name: Build signed Android release
+run-name: Build signed Android release ${{ inputs.release_tag || github.event.release.tag_name || github.ref_name }}
 
 on:
   # Build automatically for both stable and pre-releases.
@@ -40,7 +41,7 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "apk=Orfeusz.Gateway_v${TAG}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk=Orfeusz.Gateway.apk" >> "$GITHUB_OUTPUT"
 
       - name: Check out maintained workflow tools from main
         uses: actions/checkout@v4
