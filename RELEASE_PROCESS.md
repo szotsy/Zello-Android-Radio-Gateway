@@ -30,8 +30,8 @@ release build workflow builds from that archive.
 ## Publish the GitHub Release
 
 1. Create a GitHub Release using the version tag.
-2. Attach the matching source archive `Orfeusz.Gateway_Source_v<TAG>.zip`. A descriptive suffix such as `_ExpandedMonitoring` is also accepted, provided there is exactly one matching versioned source ZIP.
-3. Attach the plain-text multilingual release notes file (`RELEASE_NOTES_<TAG>.txt`). If that file is not present, the signed-release workflow also accepts `README_<TAG>.txt` from the source archive. The workflow automatically formats language sections as collapsible GitHub Release sections using `scripts/format_release_notes.py`; do not add `<details>` tags manually to the source TXT file.
+2. Attach the matching source archive `Orfeusz.Gateway_Source_v<TAG>.zip`.
+3. Attach the versioned APK and the plain-text multilingual release notes file (`RELEASE_NOTES_<TAG>.txt`). The signed-release workflow automatically formats language sections and supplemental fix sections as collapsible GitHub Release sections using `scripts/format_release_notes.py`; do not add `<details>` tags manually to the source TXT file.
 4. Publish the release only after confirming both the source archive and APK
    assets are present, correctly named, and correspond to the same source revision.
 5. Keep the source archive available alongside the binary for GPL recipients.
@@ -52,7 +52,7 @@ directly. No second copy or alias workflow is required.
 
 ## Recovery / manual run
 
-If the workflow fails after the release is published, inspect the failed **Build signed Android release** run and correct the reported issue. Then open **Actions → Build signed Android release → Run workflow**, enter the exact release tag (for example `1.10.63`), and run it.
+If the workflow fails after the release is published, inspect the failed Actions run and correct the missing or incorrectly named asset. Then open **Actions → Maintain latest APK download → Run workflow**, enter the exact release tag (for example `1.10.63`), and run it.
 
 ## Final verification
 
