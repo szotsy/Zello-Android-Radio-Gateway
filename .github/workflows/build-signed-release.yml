@@ -124,7 +124,7 @@ jobs:
 
           # Release notes may be at the project root or inside a top-level
           # source-folder created by the ZIP archive. Locate them recursively.
-          NOTES="$(find source/project -type f \( -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -o -name "README_${{ steps.release.outputs.tag }}.txt" \\) -print | sort | head -n 1)"
+          NOTES="$(find source/project -type f \( -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -o -name "README_${{ steps.release.outputs.tag }}.txt" \) -print | sort | head -n 1)"
           if [[ -n "$NOTES" && -s "$NOTES" ]]; then
             if [[ ! -s "scripts/format_release_notes.py" ]]; then
               echo "::error::Release notes formatter is missing from the checked-out repository."
