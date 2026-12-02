@@ -15,6 +15,8 @@
 Android-based two-way Zello ↔ radio gateway application.
 
 > **OPERATING REQUIREMENT:** Always enable **Do Not Disturb** on the Android device running Orfeusz Gateway. Otherwise, notification sounds from the device – including message and system alerts – may be transmitted over the radio.
+>
+> **RADIO FREQUENCY USE – AT THE USER'S OWN RESPONSIBILITY!** Users are responsible for selecting radio frequencies and bands that may legally be used in their country. Before installation and transmission, check the local frequency regulations, licensing and equipment-use requirements, and any applicable power limits. If in doubt, contact the relevant national communications authority.
 
 ![Android](https://img.shields.io/badge/ANDROID-3D3D3D?style=for-the-badge&logo=android&logoColor=white) ![Zello](https://img.shields.io/badge/ZELLO-F36C21?style=for-the-badge&logoColor=white) ![Radio Gateway](https://img.shields.io/badge/RADIO_GATEWAY-171717?style=for-the-badge&logoColor=white) ![Version](https://img.shields.io/github/v/release/szotsy/Zello-Android-Radio-Gateway?display_name=tag&style=for-the-badge&label=VERSION&color=F36C21)
 
@@ -108,7 +110,7 @@ And the possibilities do not stop there. If another Zello gateway is operating i
 
 Orfeusz Gateway therefore **combines the simplicity of conventional radio with the geographical reach of the internet**, creating a genuine two-way communication link between radio and Zello.
 
-> **Important – additional radio hardware required:** a stock Baofeng radio and a simple connection cable are not sufficient. The setup requires a **modified Baofeng UV-5R or BF-888S radio**, a separate radio interface, and a USB–UART adapter connected to that interface. The current status of verified and under-test adapters is published in the [USB–UART compatibility list](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility-en.html). Always check it before purchasing and make sure the exact breakout board physically exposes CTS, GND and RTS. The radio interface wiring diagram and parts list are available in the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html); the [Hungarian guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) is also available.
+> **Important – radio selection and electrical interfacing:** Orfeusz Gateway is not limited to the Baofeng UV-5R or BF-888S. **In principle, any radio can be used if its wiring points are known and its audio and control signals can be correctly interfaced with the radio interface.** Identify the microphone input (MIC), speaker output, PTT and, where required, squelch signal; also verify signal levels, common ground and electrical compatibility. Do not connect an unknown radio directly without checking its pinout and electrical characteristics. The UV-5R wiring shown below is one example, not a mandatory radio model. The current status of verified and under-test USB–UART adapters is published in the [USB–UART compatibility list](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility-en.html); make sure CTS, GND and RTS are physically exposed on the exact adapter board. The radio interface wiring diagram and parts list are available in the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html); the [Hungarian guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) is also available.
 
 </details>
 
@@ -130,7 +132,7 @@ Request an evaluation through the [USB–UART compatibility request form](https:
 
 Orfeusz Gateway is an Android-based alternative to legacy radio gateways built around the PC version of the Zello client. With the retirement of the old PC client, you do not necessarily have to abandon a radio gateway you already own: Orfeusz Gateway can bring a compatible existing setup back into service by moving the gateway operation to an Android device.
 
-This lets you continue using your previously built radio system without relying on the PC-based Zello client, provided that its radio and interface hardware are compatible. **Important:** direct reuse depends on the existing hardware design; the application has currently been tested with a modified Baofeng UV-5R or BF-888S radio and a USB–UART adapter; operation depends on selecting an adapter from the compatibility list with the required CTS/RTS signals physically exposed.
+This lets you continue using your previously built radio system without relying on the PC-based Zello client, provided that its radio and interface hardware are compatible. **Important:** direct reuse depends on the existing hardware design. The radio model itself is not a restriction; the key requirements are identifying the correct audio and control points, providing proper electrical interfacing, and using a compatible USB–UART adapter.
 
 </details>
 
@@ -158,16 +160,16 @@ For field use, the equipment must be protected against rain, dust, overheating a
 <summary><strong>Required hardware and upcoming documentation</strong></summary>
 
 
-- Modified Baofeng UV-5R or BF-888S radio.
-- Separate radio interface.
+- A suitable radio – use is not limited to the Baofeng UV-5R or BF-888S.
+- A radio interface matched to the selected radio's microphone, speaker, PTT and, where required, squelch connections.
 - USB–UART adapter; check the public compatibility list for verified and under-test models.
 - Compatibility testing of additional USB–UART devices is ongoing; the range of supported devices may expand as testing is completed.
 
 **Wiring documentation:** the radio interface diagram and detailed parts list are available in the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html). The [Hungarian guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) is also available.
 
-### Baofeng UV-5R – mainboard wiring points
+### Wiring example: Baofeng UV-5R – mainboard points
 
-The following wiring applies to the **Baofeng UV-5R 5R-ver22 / 160402 mainboard revision**.
+The following is one specific wiring example for the **Baofeng UV-5R 5R-ver22 / 160402 mainboard revision**. For other radios, identify the correct microphone, speaker, PTT and, where required, squelch connections on the actual device and interface them appropriately.
 
 | Pin | Wire colour | Function |
 |---:|---|---|
