@@ -85,7 +85,7 @@
             <h2 id="download-title">Orfeusz Gateway <span id="download-version">Loading version…</span></h2>
             <p>Download the Android installer directly. No registration or GitHub account is required.</p>
             <a class="download-primary" href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest/download/Orfeusz.Gateway.apk" aria-label="Download the latest stable Orfeusz Gateway APK">⬇ DOWNLOAD APK</a>
-            <div class="download-meta"><span>Version: <strong id="download-version-meta">Loading…</strong></span><span id="download-version-code-wrap" hidden>Version Code: <strong id="download-version-code"></strong></span><span id="download-file-size-wrap" hidden>File size: <strong id="download-file-size"></strong></span><span>Minimum: <strong>Android 6.0</strong></span></div>
+            <div class="download-meta"><span>Version: <strong id="download-version-meta">Loading…</strong></span><span id="download-version-code-wrap" hidden>Version Code: <strong id="download-version-code"></strong></span><span id="download-file-size-wrap" hidden>File size: <strong id="download-file-size"></strong></span><span>Minimum: <strong>Android 6.0</strong></span><span>Total APK downloads: <strong id="total-apk-downloads">Loading…</strong></span></div>
             <p class="download-links"><a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases">Previous versions and release notes</a> · <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/blob/main/README.md#download-and-installation">Installation guide</a></p>
           <section class="network-hub" id="orfeusz-network">
             <h2>Orfeusz Gateway – central gateway network</h2>
@@ -300,6 +300,36 @@ Samsung Galaxy S23<br>Samsung Galaxy Tab A7<br>Xiaomi Redmi Note 8<br>Xiaomi Red
     if(downloadButton)downloadButton.href='https://github.com/'+repo+'/releases/latest/download/Orfeusz.Gateway.apk';
     if(versionEl)versionEl.textContent='Stable release information is currently unavailable.';
     if(notesEl)notesEl.textContent='Release notes are currently unavailable.';
+  }
+})();
+</script>
+<script>
+(async function(){
+  const counter=document.getElementById('total-apk-downloads');
+  if(!counter)return;
+  const repo='szotsy/Zello-Android-Radio-Gateway';
+  try{
+    let page=1;
+    let total=0;
+    while(true){
+      const response=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=100&page='+page,{headers:{'Accept':'application/vnd.github+json'}});
+      if(!response.ok)throw new Error('GitHub API response: '+response.status);
+      const releases=await response.json();
+      for(const release of releases){
+        for(const asset of (release.assets||[])){
+          if((asset.name||'').toLowerCase().endsWith('.apk')){
+            total+=Number(asset.download_count)||0;
+          }
+        }
+      }
+      if(releases.length<100)break;
+      page++;
+    }
+    counter.textContent=total.toLocaleString('en-US');
+    counter.title="Total downloads of APK assets across all GitHub releases.";
+  }catch(error){
+    counter.textContent="Unavailable";
+    counter.title="GitHub download statistics are currently unavailable.";
   }
 })();
 </script>
