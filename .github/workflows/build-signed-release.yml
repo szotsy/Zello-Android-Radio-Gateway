@@ -17,6 +17,11 @@ on:
 permissions:
   contents: write
 
+# Avoid overlapping release builds that would download the same dependencies concurrently.
+concurrency:
+  group: android-release-build
+  cancel-in-progress: false
+
 jobs:
   build-and-sign:
     runs-on: ubuntu-latest
@@ -117,6 +122,14 @@ jobs:
           else
             echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
           fi
+
+      # Restore Gradle dependencies and wrapper files between release builds.
+      # Allow tag-triggered release jobs to update the shared cache as well.
+      - name: Set up Gradle and restore dependency cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: false
 
       - name: Prepare signing keystore
         env:
