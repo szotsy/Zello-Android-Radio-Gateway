@@ -153,6 +153,14 @@ The mobile design supports several practical deployment scenarios:
 
 For field use, the equipment must be protected against rain, dust, overheating and mechanical damage. The phone-based design simplifies deployment, but it does not replace a suitable radio antenna, reliable power and an internet connection at the operating location.
 
+### Continuous 24/7 operation – power and battery protection
+
+If the Android device running the Gateway is powered continuously or operates 24/7, and it has a battery-protection or charge-limit feature, **it is recommended to set the charging limit to 80%**. This can reduce the stress associated with keeping the battery at a high state of charge for extended periods. The feature name and availability vary by manufacturer, model and Android version; look in the device settings for options such as Battery protection, Charging protection or Charge limit.
+
+To keep the Android device charging while the USB–UART adapter remains connected, use a **USB-C OTG hub that supports USB Power Delivery (PD) pass-through charging**. The hub provides the USB data connection for the USB–UART adapter while its PD input supplies charging power to the phone or tablet. Useful search terms include *USB-C OTG hub PD pass-through*, *USB-C OTG hub with charging* and *USB-C hub with PD charging*.
+
+For older devices with a micro-USB port, the equivalent accessory is an **OTG Y-cable with a charging input**. Before buying, verify that the exact hub or cable supports simultaneous USB-host/data operation and charging, and that the Android device itself supports this mode. Not every OTG adapter or Android device supports simultaneous host operation and charging. Use a reliable power supply with suitable output for the device.
+
 </details>
 
 <details>
