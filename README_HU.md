@@ -145,6 +145,14 @@ A mobil kialakítás többféle felhasználást tesz lehetővé:
 
 A terepi használatnál a készülékeket védeni kell az esőtől, portól, túlmelegedéstől és mechanikai sérülésektől. A mobiltelefonos kialakítás egyszerűsíti a kapuállomás telepítését, de nem helyettesíti a megfelelő rádiós antennát, a stabil tápellátást és a használati helyen elérhető internetkapcsolatot.
 
+### Folyamatos, 0–24 órás üzem – tápellátás és akkumulátorvédelem
+
+Ha a Gateway-t futtató Android-eszköz folyamatos tápellátást kap, vagy napi 24 órában üzemel, és a készülék rendelkezik akkumulátorvédelmi vagy töltési korlátozási funkcióval, **érdemes a töltési maximumot 80%-ra állítani**. Ez csökkentheti az akkumulátor tartósan magas töltöttségen tartásából eredő igénybevételt. A funkció neve és elérhetősége gyártónként, modellenként és Android-verziónként eltérhet; a készülék beállításaiban keresd például az Akkumulátorvédelem, Töltésvédelem vagy Töltési korlát lehetőséget.
+
+A rádióinterfész USB–UART adapterének csatlakoztatása mellett az Android-eszköz folyamatos töltéséhez olyan **USB-C OTG hub szükséges, amely támogatja a PD pass-through töltést (USB-C PD töltésátengedés)**. A hub USB-adatkapcsolatot biztosít az USB–UART adapter számára, miközben a PD bemenetén keresztül a telefon vagy táblagép is tölthető marad. Kereséshez használd például ezeket a kifejezéseket: *USB-C OTG hub PD pass-through*, *USB-C OTG hub with charging* vagy *USB-C hub PD töltésátengedéssel*.
+
+Régebbi, micro-USB csatlakozós készülékeknél az ennek megfelelő megoldás az **OTG Y-kábel töltőbemenettel**. Vásárlás előtt ellenőrizd, hogy az adott hub vagy kábel valóban támogatja-e az egyidejű USB-host/adatkapcsolatot és a készülék töltését, továbbá hogy az Android-eszközöd is képes-e erre. Nem minden OTG adapter és nem minden telefon támogatja ezt a működést. Használj a készülékhez megfelelő teljesítményű, megbízható tápegységet.
+
 </details>
 
 <details>
