@@ -15,6 +15,8 @@
 Androidos, kétirányú Zello–rádió kapuállomás.
 
 > **ÜZEMELTETÉSI ALAPFELTÉTEL:** az Orfeusz Gateway-t futtató Android-eszközön mindig kapcsold be a **Ne zavarjanak** módot! Ellenkező esetben a készülék értesítési hangjai – például üzenet- és rendszerértesítések – a rádió adásába kerülhetnek.
+>
+> **RÁDIÓFREKVENCIA-HASZNÁLAT – MINDENKI SAJÁT FELELŐSSÉGÉRE!** A felhasználó felelőssége, hogy az adott országban jogszerűen használható rádiófrekvenciákat és frekvenciasávokat válassza. Üzembe helyezés és adás előtt mindenki tájékozódjon a helyi frekvenciaszabályozásról, az engedélyezési és készülékhasználati feltételekről, valamint az esetleges teljesítménykorlátozásokról. Kétség esetén kérjen tájékoztatást az illetékes hírközlési hatóságtól.
 
 ![Android](https://img.shields.io/badge/ANDROID-3D3D3D?style=for-the-badge&logo=android&logoColor=white) ![Zello](https://img.shields.io/badge/ZELLO-F36C21?style=for-the-badge&logoColor=white) ![Radio Gateway](https://img.shields.io/badge/RADIO_GATEWAY-171717?style=for-the-badge&logoColor=white) ![Version](https://img.shields.io/github/v/release/szotsy/Zello-Android-Radio-Gateway?display_name=tag&style=for-the-badge&label=VERSION&color=F36C21)
 
@@ -61,7 +63,7 @@ A fenti hivatkozás mindig a legfrissebb stabil kiadás telepítőjét tölti le
 
 1. Első indításkor olvasd el, és add meg az alkalmazás által ténylegesen kért Android-engedélyeket.
 2. Csatlakoztasd az USB–UART adaptert a rádióinterfészhez és az Android-eszközhöz. Az Android USB-hozzáférési kérdését engedélyezd.
-3. A rádiós működéshez szükséges hardver: átalakított **Baofeng UV-5R vagy BF-888S**, külön rádióinterfész és a nyilvános <a href="https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html">USB–UART kompatibilitási listán</a> szereplő adapter. A részletes bekötést a [magyar bekötési útmutató](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) ismerteti.
+3. A rádiós működéshez megfelelő rádió, a rádióhoz illesztett interfész és a nyilvános <a href="https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html">USB–UART kompatibilitási listán</a> szereplő adapter szükséges. **Nem vagy egyetlen rádiótípushoz kötve:** megfelelő bekötési pontok és elektromos illesztés ismeretében más rádióval is kialakítható a rendszer. A részletes bekötést a [magyar bekötési útmutató](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) ismerteti.
 4. A Zello alkalmazásnak is telepítve és használatra beállítva kell lennie az Android-eszközön.
 5. Ellenőrizd az Orfeusz Gateway felületén a csatlakozási állapotokat, mielőtt rádiós forgalmazást kezdesz.
 6. Kapcsold be az Android-eszközön a **Ne zavarjanak** módot, és ellenőrizd, hogy aktív marad. Ez kötelező üzemi beállítás: másként a telefon értesítési hangjai is kimehetnek a rádió adásába.
@@ -111,7 +113,7 @@ A lehetőségek azonban itt nem érnek véget! Ha egy másik földrajzi helyen i
 
 Az Orfeusz Gateway tehát **összekapcsolja a hagyományos rádiózás egyszerűségét az internet által biztosított földrajzi szabadsággal**, valódi, kétirányú kommunikációs lehetőséget teremtve a rádió és a Zello között.
 
-> **Fontos – szükséges rádiós hardver:** az alkalmazás használatához nem elegendő egy gyári Baofeng rádió és egy egyszerű csatlakozókábel. **Átalakított Baofeng UV-5R vagy BF-888S rádió szükséges**, továbbá egy külön rádióinterfész és az interfészhez csatlakozó USB–UART adapter. A támogatott és vizsgálat alatt álló adapterek aktuális állapotát a [nyilvános USB–UART kompatibilitási lista](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html) tartalmazza. Vásárlás előtt mindig ezt ellenőrizd, és győződj meg róla, hogy a konkrét adapterpanelen a CTS, GND és RTS jelek ténylegesen elérhetők. A rádióinterfész bekötési rajza és részletes alkatrészlistája már elérhető a [bekötési útmutatóban](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html).
+> **Fontos – rádióválasztás és illesztés:** az Orfeusz Gateway használata nem korlátozódik a Baofeng UV-5R vagy BF-888S típusokra. **Megfelelő bekötési pontok ismeretében elvileg bármely olyan rádió használható, amelynek hang- és vezérlőjelei megfelelően illeszthetők a rádióinterfészhez.** Azonosítani kell a mikrofonbemenetet (MIC), a hangszórókimenetet, a PTT-t, valamint ahol szükséges, a squelch jelet; ellenőrizni kell a jelszinteket, a közös földelést és az elektromos illesztést is. A rádiót nem szabad ellenőrzés nélkül közvetlenül az interfészre kötni. Az UV-5R bekötése egy konkrét példa, nem kizárólagos követelmény. A támogatott és vizsgálat alatt álló USB–UART adapterek aktuális állapotát a [nyilvános kompatibilitási lista](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html) tartalmazza; a konkrét adapterpanelen a CTS, GND és RTS jeleknek ténylegesen elérhetőknek kell lenniük. A rádióinterfész bekötési rajza és alkatrészlistája a [bekötési útmutatóban](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) található.
 
 </details>
 
@@ -122,7 +124,7 @@ Az Orfeusz Gateway tehát **összekapcsolja a hagyományos rádiózás egyszerű
 
 Az Orfeusz Gateway a korábbi, PC-n futó Zello-kliensre épülő rádiós kapuállomások Android-alapú alternatívája. A régi PC-s Zello-kliens kivezetése után sem kell feltétlenül lemondanod a már meglévő rádiós kapuállomásodról: az Orfeusz Gateway segítségével ismét használatba veheted, és a kapuállomás működését egy Android-eszközre helyezheted át.
 
-Így a korábban kiépített rádiós rendszered – megfelelő, kompatibilis rádióval és interfésszel – tovább használható, PC-s Zello-kliens nélkül. **Fontos:** a meglévő hardver közvetlen újrahasználhatósága a kialakításától függ; az alkalmazás jelenleg az átalakított Baofeng UV-5R vagy BF-888S rádióval és USB–UART adapterrel tesztelt; a kompatibilitási listán szereplő, megfelelő CTS/RTS kivezetésekkel rendelkező adapterrel használható.
+Így a korábban kiépített rádiós rendszered – megfelelő, kompatibilis rádióval és interfésszel – tovább használható, PC-s Zello-kliens nélkül. **Fontos:** a meglévő hardver közvetlen újrahasználhatósága a kialakításától függ. A rádió típusa önmagában nem korlátozás: a lényeg a megfelelő hang- és vezérlőpontok azonosítása, az elektromos illesztés, valamint a kompatibilis USB–UART adapter használata.
 
 </details>
 
@@ -150,16 +152,16 @@ A terepi használatnál a készülékeket védeni kell az esőtől, portól, tú
 <summary><strong>Szükséges hardver és dokumentáció</strong></summary>
 
 
-- Átalakított Baofeng UV-5R vagy BF-888S rádió.
-- Külön rádióinterfész.
-- USB–UART csatlakozás; az aktuálisan igazolt és vizsgálat alatt álló típusokat a nyilvános kompatibilitási lista tartalmazza.
+- Megfelelő rádió – nem kizárólag Baofeng UV-5R vagy BF-888S használható.
+- A kiválasztott rádió mikrofon-, hangszóró-, PTT- és szükség esetén squelch pontjaihoz illesztett rádióinterfész.
+- USB–UART csatlakozás; az aktuálisan igazolt és vizsgálat alatt álló adaptertípusokat a nyilvános kompatibilitási lista tartalmazza.
 - További USB–UART eszközök kompatibilitási vizsgálata folyamatban van; a tesztelések eredményei alapján a támogatott eszközök köre később bővülhet.
 
 **Bekötési dokumentáció:** a rádióinterfész kapcsolási rajza és részletes alkatrészlistája a [magyar bekötési útmutatóban](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html), az angol változat pedig [itt](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html) érhető el.
 
-### Baofeng UV-5R – alaplapi bekötési pontok
+### Bekötési példa: Baofeng UV-5R – alaplapi pontok
 
-Az alábbi bekötés a **Baofeng UV-5R 5R-ver22 / 160402 alaplapváltozathoz** tartozik.
+Az alábbi bekötés egy konkrét példa, amely a **Baofeng UV-5R 5R-ver22 / 160402 alaplapváltozathoz** tartozik. Más rádiók esetén a saját készülék megfelelő mikrofon-, hangszóró-, PTT- és szükség esetén squelch pontjait kell azonosítani és az interfészhez illeszteni.
 
 | Szám | Vezeték színe | Funkció |
 |---:|---|---|
