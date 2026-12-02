@@ -40,7 +40,6 @@ jobs:
             exit 1
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "source=Orfeusz.Gateway_Source_v${TAG}.zip" >> "$GITHUB_OUTPUT"
           echo "apk=Orfeusz.Gateway_v${TAG}.apk" >> "$GITHUB_OUTPUT"
 
       - name: Check out maintained workflow tools from main
@@ -75,12 +74,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p source
-          gh release download "${{ steps.release.outputs.tag }}" \
-            --repo "${{ github.repository }}" \
-            --pattern "${{ steps.release.outputs.source }}" \
-            --dir source
-          test -s "source/${{ steps.release.outputs.source }}"
-          unzip -q "source/${{ steps.release.outputs.source }}" -d source/project
+          TAG="${{ steps.release.outputs.tag }}"
+          mapfile -t SOURCE_ASSETS < <(
+            gh release view "$TAG" --repo "${{ github.repository }}" --json assets --jq '.assets[].name' |
+              grep -E "^Orfeusz\\.Gateway_Source_v${TAG}([_-][A-Za-z0-9.-]+)?\\.zip$" || true
+          )
+          if (( ${#SOURCE_ASSETS[@]} == 0 )); then
+            echo "::error::No source ZIP found for $TAG. Expected Orfeusz.Gateway_Source_v${TAG}.zip (optional descriptive suffix is supported)."
+            exit 1
+          fi
+          EXACT="Orfeusz.Gateway_Source_v${TAG}.zip"
+          SOURCE_ASSET=""
+          for asset in "${SOURCE_ASSETS[@]}"; do
+            if [[ "$asset" == "$EXACT" ]]; then SOURCE_ASSET="$asset"; break; fi
+          done
+          if [[ -z "$SOURCE_ASSET" ]]; then
+            if (( ${#SOURCE_ASSETS[@]} != 1 )); then
+              printf '::error::Multiple versioned source ZIPs found for %s: %s\\n' "$TAG" "${SOURCE_ASSETS[*]}"
+              exit 1
+            fi
+            SOURCE_ASSET="${SOURCE_ASSETS[0]}"
+          fi
+          echo "Using source archive: $SOURCE_ASSET"
+          gh release download "$TAG" --repo "${{ github.repository }}" --pattern "$SOURCE_ASSET" --dir source
+          test -s "source/$SOURCE_ASSET"
+          unzip -q "source/$SOURCE_ASSET" -d source/project
           WRAPPER="$(find source/project -type f -name gradlew -print -quit)"
           if [[ -z "$WRAPPER" ]]; then
             echo "::error::The source ZIP does not contain gradlew."
@@ -106,7 +124,7 @@ jobs:
 
           # Release notes may be at the project root or inside a top-level
           # source-folder created by the ZIP archive. Locate them recursively.
-          NOTES="$(find source/project -type f -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -print -quit)"
+          NOTES="$(find source/project -type f \\( -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -o -name "README_${{ steps.release.outputs.tag }}.txt" \\) -print | sort | head -n 1)"
           if [[ -n "$NOTES" && -s "$NOTES" ]]; then
             if [[ ! -s "scripts/format_release_notes.py" ]]; then
               echo "::error::Release notes formatter is missing from the checked-out repository."
@@ -115,7 +133,7 @@ jobs:
             python3 scripts/format_release_notes.py "$NOTES"
             gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
           else
-            echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
+            echo "::warning::Neither RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt nor README_${{ steps.release.outputs.tag }}.txt was found in the source archive."
           fi
 
       - name: Prepare signing keystore
