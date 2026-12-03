@@ -1,66 +1,52 @@
 # Orfeusz Gateway – Release publishing process
 
-This checklist describes the repository's current release asset convention and the automated stable-download alias.
+This document describes the actual GitHub Actions release pipeline.
 
-## Before publishing
+## Prepare a release
 
-1. Build the Android application from the intended source revision.
-2. Verify the Gradle `versionName` and `versionCode`; synchronize the in-app version display, README files and release notes.
-3. Install the APK on a test device and verify startup, Zello launch/connection status, USB–UART detection, radio receive, PTT/transmit and stop behaviour.
-4. Confirm that the release tag uses `MAJOR.MINOR.PATCH` format, for example `1.10.63`.
-5. Name the versioned APK exactly `Orfeusz.Gateway_v<TAG>.apk`, for example `Orfeusz.Gateway_v1.10.63.apk`.
-6. Prepare the matching release notes. Do not publish an unbuilt, untested or placeholder APK.
-
-## Source archive and GPL compliance
-
-Starting with version 1.10.75, releases are made under GPL-3.0-only. For every
-GPL-3.0-only release, prepare a matching source archive named
-`Orfeusz.Gateway_Source_v<TAG>.zip`. The archive must contain the complete
-Corresponding Source needed to build and modify that APK, including at minimum:
-
-- the Android project source and Gradle wrapper;
-- the root `LICENSE` file with the complete GPL-3.0-only text;
-- `NOTICE`, `COPYRIGHT.md`, and `THIRD_PARTY_LICENSES.md`;
-- the project documentation and any scripts needed to build the application.
-
-Do not rely only on GitHub's automatically generated repository source archive:
-the Android project is supplied as a versioned source ZIP release asset and the
-release build workflow builds from that archive.
+1. Set the Android app's intended `versionName` and `versionCode`.
+2. Verify the app locally and complete the device tests.
+3. Create the version tag in `MAJOR.MINOR.PATCH` format (for example `1.11.1`).
+4. Prepare the complete source archive named exactly `Orfeusz.Gateway_Source_v<TAG>.zip`.
+5. Prepare multilingual plain-text release notes named exactly `RELEASE_NOTES_<TAG>.txt`.
+6. The notes file may be attached as a separate Release asset (preferred) or included in the source ZIP. Do not omit it.
 
 ## Publish the GitHub Release
 
-1. Create a GitHub Release using the version tag.
-2. Attach the matching source archive `Orfeusz.Gateway_Source_v<TAG>.zip`.
-3. Attach the versioned APK and the plain-text multilingual release notes file (`RELEASE_NOTES_<TAG>.txt`). The signed-release workflow automatically formats language sections and supplemental fix sections as collapsible GitHub Release sections using `scripts/format_release_notes.py`; do not add `<details>` tags manually to the source TXT file.
-4. Publish the release only after confirming both the source archive and APK
-   assets are present, correctly named, and correspond to the same source revision.
-5. Keep the source archive available alongside the binary for GPL recipients.
+1. Create a GitHub Release for the exact version tag.
+2. Attach the matching source ZIP and release notes TXT.
+3. Publish as either a stable release or a Pre-release. Both are supported.
+4. Do not upload a manually built APK. The signed-release workflow builds it from the source ZIP, signs it, verifies it and uploads the versioned APK plus checksum.
 
-## Single APK release asset
+## Automatic build and recovery
 
-Each release contains exactly one signed APK, named `Orfeusz.Gateway.apk`,
-plus its matching `Orfeusz.Gateway.apk.sha256` checksum. The version is
-identified by the GitHub Release tag and release title; there is no duplicate
-versioned APK asset.
+The `Build signed Android release` workflow has three entry paths:
 
-The permanent direct download URL is:
+- `release: published`: starts a build when a stable release or Pre-release is published.
+- Scheduled safety scan (every 10 minutes): searches published releases, including Pre-releases, for a matching source ZIP without its versioned APK. This recovers a missed or delayed GitHub release event.
+- `workflow_dispatch`: manual recovery or intentional rebuild using the exact release tag.
 
-`https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest/download/Orfeusz.Gateway.apk`
+The scheduled scan only selects releases that already contain `Orfeusz.Gateway_Source_v<TAG>.zip` and do not yet contain `Orfeusz.Gateway_v<TAG>.apk`. If no release is waiting, it exits successfully without building. The release-event path skips a duplicate build if the APK already exists.
 
-The release workflow builds, signs, verifies and uploads this single APK
-directly. No second copy or alias workflow is required.
+The workflow then:
 
-## Recovery / manual run
+1. Downloads and validates the source ZIP.
+2. Finds the matching release notes file, formats its language sections and updates the GitHub Release description.
+3. Builds the unsigned Android Release APK.
+4. Aligns, signs and verifies the APK.
+5. Uploads `Orfeusz.Gateway_v<TAG>.apk` and its `.sha256` checksum to the same Release.
 
-If the workflow fails after the release is published, inspect the failed Actions run and correct the missing or incorrectly named asset. Then open **Actions → Maintain latest APK download → Run workflow**, enter the exact release tag (for example `1.10.63`), and run it.
+## Follow-up automation
+
+After a successful signed build, `Update USB-UART list from published Release` runs through the `workflow_run` event. It reads the APK from the completed release build and updates the central USB-UART compatibility data. It is a post-build task; it does not compile the Android app.
 
 ## Final verification
 
-- Confirm the workflow completed successfully.
-- Open the release and verify that the single APK and its SHA-256 checksum are attached.
-- Download the stable URL and verify its SHA-256 checksum.
-- Confirm the release is not marked as a prerelease.
+- Confirm `Build signed Android release` completed successfully.
+- Confirm the Release contains the source ZIP, release notes TXT, versioned signed APK and matching checksum.
+- Confirm the release description contains the formatted multilingual sections.
+- Confirm the USB-UART follow-up workflow completed successfully.
 
-## Important
+## Manual recovery
 
-The stable URL is an alias to the latest published stable GitHub Release; it does not mean that GitHub Pages or the application itself has been rebuilt. A release must contain the single stable-name APK and matching checksum.
+Open **Actions → Build signed Android release → Run workflow**, enter the exact tag (for example `1.11.1`), and start the workflow. This is a recovery path, not the normal release procedure.
