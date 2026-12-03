@@ -7,6 +7,9 @@ on:
   # Keep manual dispatch for rebuilds and troubleshooting.
   release:
     types: [published]
+  # Recovery scan for missed/delayed release events; includes Pre-releases.
+  schedule:
+    - cron: '*/10 * * * *'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -33,28 +36,55 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          SKIP=false
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
             TAG="$INPUT_RELEASE_TAG"
-          elif [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
-            TAG="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)"
+          elif [[ "${GITHUB_EVENT_NAME}" == "schedule" ]]; then
+            TAG="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '
+              [ .[]
+                | select(.draft == false)
+                | . as $r
+                | select(any($r.assets[]?; .name == ("Orfeusz.Gateway_Source_v" + $r.tag_name + ".zip")))
+                | select(all($r.assets[]?; .name != ("Orfeusz.Gateway_v" + $r.tag_name + ".apk")))
+              ]
+              | sort_by(.published_at)
+              | last
+              | .tag_name // empty
+            ')"
+            if [[ -z "$TAG" ]]; then
+              echo "No published release is waiting for an APK."
+              SKIP=true
+            fi
           else
             TAG="$GITHUB_REF_NAME"
+          fi
+          if [[ "$SKIP" == "true" ]]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
           if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Release tag must use MAJOR.MINOR.PATCH format."
             exit 1
           fi
+          if [[ "${GITHUB_EVENT_NAME}" == "release" ]] && gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" --json assets --jq '.assets[].name' | grep -Fxq "Orfeusz.Gateway_v${TAG}.apk"; then
+            echo "Signed APK already exists for $TAG; skipping duplicate release-event build."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "source=Orfeusz.Gateway_Source_v${TAG}.zip" >> "$GITHUB_OUTPUT"
           echo "apk=Orfeusz.Gateway_v${TAG}.apk" >> "$GITHUB_OUTPUT"
 
       - name: Check out maintained workflow tools from main
+        if: steps.release.outputs.skip != 'true'
         uses: actions/checkout@v4
         with:
           ref: main
 
       # The current Android SDK command-line tools require JDK 17.
       - name: Set up Java 17 for Android SDK
+        if: steps.release.outputs.skip != 'true'
         uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -63,6 +93,7 @@ jobs:
       # GitHub-hosted Ubuntu images already include Android command-line tools.
       # Avoid setup-android@v3: it requests the removed legacy "tools" package.
       - name: Accept Android SDK licenses and install build tools
+        if: steps.release.outputs.skip != 'true'
         shell: bash
         run: |
           export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -76,6 +107,7 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Download source archive from release
+        if: steps.release.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -109,29 +141,40 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          # Release notes may be at the project root or inside a top-level
-          # source-folder created by the ZIP archive. Locate them recursively.
-          NOTES="$(find source/project -type f -name "RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt" -print -quit)"
-          if [[ -n "$NOTES" && -s "$NOTES" ]]; then
-            if [[ ! -s "scripts/format_release_notes.py" ]]; then
-              echo "::error::Release notes formatter is missing from the checked-out repository."
-              exit 1
-            fi
-            python3 scripts/format_release_notes.py "$NOTES"
-            gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
-          else
-            echo "::warning::Release notes file not found in extracted source archive for tag ${{ steps.release.outputs.tag }}."
+          # Notes may be attached as a separate Release asset (preferred)
+          # or embedded in the source ZIP for compatibility with existing packages.
+          NOTES_NAME="RELEASE_NOTES_${{ steps.release.outputs.tag }}.txt"
+          mkdir -p source/notes
+          gh release download "${{ steps.release.outputs.tag }}" \
+            --repo "${{ github.repository }}" \
+            --pattern "$NOTES_NAME" \
+            --dir source/notes || true
+          NOTES="$(find source/project -type f -name "$NOTES_NAME" -print -quit)"
+          if [[ -z "$NOTES" || ! -s "$NOTES" ]]; then
+            NOTES="source/notes/$NOTES_NAME"
           fi
+          if [[ ! -s "$NOTES" ]]; then
+            echo "::error::Missing $NOTES_NAME. Attach it to the Release or include it in the source ZIP."
+            exit 1
+          fi
+          if [[ ! -s "scripts/format_release_notes.py" ]]; then
+            echo "::error::Release notes formatter is missing from the checked-out repository."
+            exit 1
+          fi
+          python3 scripts/format_release_notes.py "$NOTES"
+          gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
 
       # Restore Gradle dependencies and wrapper files between release builds.
       # Allow tag-triggered release jobs to update the shared cache as well.
       - name: Set up Gradle and restore dependency cache
+        if: steps.release.outputs.skip != 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
           cache-read-only: false
 
       - name: Prepare signing keystore
+        if: steps.release.outputs.skip != 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
@@ -140,12 +183,14 @@ jobs:
           test -s "$RUNNER_TEMP/orfeusz-release.jks"
 
       - name: Build unsigned Release APK
+        if: steps.release.outputs.skip != 'true'
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon clean assembleRelease
 
       - name: Align, sign and verify APK
+        if: steps.release.outputs.skip != 'true'
         env:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -167,6 +212,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/${{ steps.release.outputs.apk }}" > "$RUNNER_TEMP/${{ steps.release.outputs.apk }}.sha256"
 
       - name: Upload signed APK and checksum
+        if: steps.release.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
