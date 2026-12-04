@@ -161,8 +161,32 @@ jobs:
             echo "::error::Release notes formatter is missing from the checked-out repository."
             exit 1
           fi
-          python3 scripts/format_release_notes.py "$NOTES"
-          gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --notes-file "$NOTES"
+          # The first non-empty line is the GitHub Release title.
+          # Only the remaining text is formatted and published as the notes body.
+          RELEASE_TITLE_FILE="$RUNNER_TEMP/release-title.txt"
+          NOTES_BODY="$RUNNER_TEMP/release-notes-body.txt"
+          python3 - "$NOTES" "$RELEASE_TITLE_FILE" "$NOTES_BODY" <<'PY'
+          from pathlib import Path
+          import sys
+
+          source = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+          title_index = next((i for i, line in enumerate(source) if line.strip()), None)
+          if title_index is None:
+              raise SystemExit("::error::Release notes file is empty; cannot determine release title.")
+
+          title = source[title_index].strip()
+          body = source[title_index + 1:]
+          while body and not body[0].strip():
+              body.pop(0)
+          if not any(line.strip() for line in body):
+              raise SystemExit("::error::Release notes body is empty after extracting the title.")
+
+          Path(sys.argv[2]).write_text(title + "\\n", encoding="utf-8")
+          Path(sys.argv[3]).write_text("\\n".join(body).rstrip() + "\\n", encoding="utf-8")
+          PY
+          RELEASE_TITLE="$(cat "$RELEASE_TITLE_FILE")"
+          python3 scripts/format_release_notes.py "$NOTES_BODY"
+          gh release edit "${{ steps.release.outputs.tag }}" --repo "${GITHUB_REPOSITORY}" --title "$RELEASE_TITLE" --notes-file "$NOTES_BODY"
 
       # Restore Gradle dependencies and wrapper files between release builds.
       # Allow tag-triggered release jobs to update the shared cache as well.
