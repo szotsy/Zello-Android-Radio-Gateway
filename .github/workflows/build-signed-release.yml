@@ -181,8 +181,8 @@ jobs:
           if not any(line.strip() for line in body):
               raise SystemExit("::error::Release notes body is empty after extracting the title.")
 
-          Path(sys.argv[2]).write_text(title + "\\n", encoding="utf-8")
-          Path(sys.argv[3]).write_text("\\n".join(body).rstrip() + "\\n", encoding="utf-8")
+          Path(sys.argv[2]).write_text(title + "\n", encoding="utf-8")
+          Path(sys.argv[3]).write_text("\n".join(body).rstrip() + "\n", encoding="utf-8")
           PY
           RELEASE_TITLE="$(cat "$RELEASE_TITLE_FILE")"
           python3 scripts/format_release_notes.py "$NOTES_BODY"
