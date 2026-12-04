@@ -80,13 +80,28 @@ def render(lines: list[str]) -> str:
             + body + "\n\n</details>"
         )
 
+    # A release-notes TXT may contain several update batches, each with
+    # its own translations. Merge repeated language headings into one section
+    # so every language appears exactly once in the rendered release body.
+    merged_sections = []
+    section_positions = {}
+    for title, body in sections:
+        if title in section_positions:
+            index = section_positions[title]
+            previous_title, previous_body = merged_sections[index]
+            merged_body = "\n\n".join(part for part in (previous_body, body) if part)
+            merged_sections[index] = (previous_title, merged_body)
+        else:
+            section_positions[title] = len(merged_sections)
+            merged_sections.append((title, body))
+
     output = []
     intro_text = "\n".join(intro).strip()
     if intro_text:
         output.append(intro_text)
         output.append("")
 
-    for title, body in sections:
+    for title, body in merged_sections:
         output.extend(["<details>", "", f"<summary><strong>{escape_summary(title)}</strong></summary>", ""])
         if body:
             output.append(body)
