@@ -62,8 +62,8 @@ A fenti hivatkozás mindig a legfrissebb stabil kiadás telepítőjét tölti le
 ### 3. Első indítás és rádió csatlakoztatása
 
 1. Első indításkor olvasd el, és add meg az alkalmazás által ténylegesen kért Android-engedélyeket.
-2. Csatlakoztasd az USB–UART adaptert a rádióinterfészhez és az Android-eszközhöz. Az Android USB-hozzáférési kérdését engedélyezd.
-3. A rádiós működéshez megfelelő rádió, a rádióhoz illesztett interfész és a nyilvános <a href="https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html">USB–UART kompatibilitási listán</a> szereplő adapter szükséges. **Nem vagy egyetlen rádiótípushoz kötve:** megfelelő bekötési pontok és elektromos illesztés ismeretében más rádióval is kialakítható a rendszer. A részletes bekötést a [magyar bekötési útmutató](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) ismerteti.
+2. Válaszd ki az üzemmódot. A hagyományos UART/CTS–RTS működéshez USB–UART adapter és rádióinterfész szükséges. **USB–UART adapter nélkül is használható a rendszer** az 1.11.3-as tesztverzióban elérhető Zello VOX móddal: ehhez egy megfelelő audio-kábel kell a telefon és a rádió közé.
+3. Az 1.11.3-as VOX funkció egyelőre **pre-release, tesztverziós lehetőség**. [Az 1.11.3-as tesztverzió letöltése és részletei](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3). A hagyományos UART/CTS–RTS módhoz továbbra is kompatibilis USB–UART adapter szükséges; a rádiótípus nincs UV-5R-re vagy BF-888S-re korlátozva, megfelelő bekötési pontok és elektromos illesztés mellett más rádió is használható. A részletes bekötést a [magyar bekötési útmutató](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) ismerteti.
 4. A Zello alkalmazásnak is telepítve és használatra beállítva kell lennie az Android-eszközön.
 5. Ellenőrizd az Orfeusz Gateway felületén a csatlakozási állapotokat, mielőtt rádiós forgalmazást kezdesz.
 6. Kapcsold be az Android-eszközön a **Ne zavarjanak** módot, és ellenőrizd, hogy aktív marad. Ez kötelező üzemi beállítás: másként a telefon értesítési hangjai is kimehetnek a rádió adásába.
@@ -161,9 +161,10 @@ Régebbi, micro-USB csatlakozós készülékeknél az ennek megfelelő megoldás
 
 
 - Megfelelő rádió – nem kizárólag Baofeng UV-5R vagy BF-888S használható.
-- A kiválasztott rádió mikrofon-, hangszóró-, PTT- és szükség esetén squelch pontjaihoz illesztett rádióinterfész.
-- USB–UART csatlakozás; az aktuálisan igazolt és vizsgálat alatt álló adaptertípusokat a nyilvános kompatibilitási lista tartalmazza.
-- További USB–UART eszközök kompatibilitási vizsgálata folyamatban van; a tesztelések eredményei alapján a támogatott eszközök köre később bővülhet.
+- A kiválasztott rádióhoz illesztett audio/PTT rádióinterfész vagy megfelelő közvetlen kábelezés.
+- **Hagyományos UART/CTS–RTS mód:** kompatibilis USB–UART adapter, amelyen a CTS, GND és RTS jelek elérhetők.
+- **Zello VOX mód:** az 1.11.3-as pre-release tesztverzióban USB–UART adapter nélkül is használható; ehhez egy megfelelő audio-kábel szükséges a telefon és a rádió közé. Ez még tesztelés alatt álló funkció.
+- Az USB–UART adapterek igazolt és vizsgálat alatt álló típusait a [nyilvános kompatibilitási lista](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html) tartalmazza.
 
 **Bekötési dokumentáció:** a rádióinterfész kapcsolási rajza és részletes alkatrészlistája a [magyar bekötési útmutatóban](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html), az angol változat pedig [itt](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html) érhető el.
 
