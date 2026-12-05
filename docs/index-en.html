@@ -149,9 +149,11 @@
           <h2>Radio compatibility and required hardware</h2>
           <ul>
             <li>A radio with identifiable and accessible connection points.</li>
-            <li>A radio interface adapted to that radio.</li>
-            <li>A compatible USB–UART adapter.</li>
+            <li>An audio/PTT radio interface or suitable direct cable connection adapted to that radio.</li>
+            <li><strong>Traditional UART/CTS–RTS mode:</strong> a compatible USB–UART adapter.</li>
+            <li><strong>Zello VOX mode:</strong> the 1.11.3 pre-release experimentally supports operation without a USB–UART adapter, using a suitable audio cable between the phone and radio.</li>
           </ul>
+          <p class="note"><strong>Pre-release test feature:</strong> USB–UART-free VOX operation is currently available only in the <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3 pre-release</a>. It is not a stable release and remains under testing.</p>
           <p>Orfeusz Gateway is not limited to one radio model. In addition to Baofeng radios, other handheld radios – including suitable basic PMR units sold at retail stores – may also be used with the correct interface adaptation.</p>
           <p class="note"><strong>The key requirement:</strong> you must know the relevant connection points on your radio: microphone input, speaker output, PTT control and, where required, the squelch signal. Signal levels and electrical interfacing must also be checked; not every radio can be connected directly to the same interface.</p>
           <p class="note"><strong>USB–UART compatibility:</strong> the application supports multiple USB–UART adapters. Always check the <a href="./usb-uart-compatibility-en.html">central compatibility registry</a> before purchasing; current adapter names, identifiers and test status are maintained there.</p>
