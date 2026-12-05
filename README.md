@@ -60,8 +60,8 @@ The link above always downloads the installer from the latest stable release. Yo
 ### 3. First launch and radio connection
 
 1. On first launch, review and grant the Android permissions actually requested by the application.
-2. Connect the USB–UART adapter to the radio interface and the Android device. Approve Android's USB-device access prompt.
-3. Radio operation requires the following hardware: a modified **Baofeng UV-5R or BF-888S**, a separate radio interface, and a USB–UART adapter listed on the public compatibility page. See the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html) for the detailed connections.
+2. Choose the operating mode. Traditional UART/CTS–RTS operation requires a USB–UART adapter and radio interface. **The system can also be used without a USB–UART adapter** through Zello VOX, available experimentally in the 1.11.3 pre-release; this setup requires a suitable audio cable between the phone and radio.
+3. The 1.11.3 VOX feature is currently a **pre-release test feature**, not a stable release. [Download and details: Orfeusz Gateway 1.11.3](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3). A compatible USB–UART adapter is still required for traditional UART/CTS–RTS mode. Radio choice is not limited to UV-5R or BF-888S; other radios can be used with correctly identified connections and suitable electrical interfacing. See the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html) for details.
 4. The Zello app must also be installed and configured for use on the Android device.
 5. Check the connection status indicators in Orfeusz Gateway before starting radio traffic.
 
@@ -169,9 +169,10 @@ For older devices with a micro-USB port, the equivalent accessory is an **OTG Y-
 
 
 - A suitable radio – use is not limited to the Baofeng UV-5R or BF-888S.
-- A radio interface matched to the selected radio's microphone, speaker, PTT and, where required, squelch connections.
-- USB–UART adapter; check the public compatibility list for verified and under-test models.
-- Compatibility testing of additional USB–UART devices is ongoing; the range of supported devices may expand as testing is completed.
+- An audio/PTT radio interface or suitable direct cable connection adapted to the selected radio.
+- **Traditional UART/CTS–RTS mode:** a compatible USB–UART adapter with CTS, GND and RTS physically exposed.
+- **Zello VOX mode:** the 1.11.3 pre-release experimentally supports operation without a USB–UART adapter, using a suitable audio cable between the phone and radio. This is currently a test feature, not part of the stable release.
+- Verified and under-test USB–UART models are listed in the [public compatibility registry](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility-en.html).
 
 **Wiring documentation:** the radio interface diagram and detailed parts list are available in the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html). The [Hungarian guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) is also available.
 
