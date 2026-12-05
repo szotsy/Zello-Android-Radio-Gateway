@@ -33,9 +33,10 @@ ul{padding-left:22px}footer{padding:28px 0 45px;color:var(--muted)}
 <div class="actions"><a class="btn" href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest/download/Orfeusz.Gateway.apk">⬇ APK letöltése</a></div>
 
 <article class="step"><div class="step-no">01</div><div><h2>Ellenőrizd, hogy megvan-e a szükséges hardver</h2>
-<p>Az alkalmazás önmagában nem rádió. A működéshez az alábbi összeállítás szükséges:</p>
-<ul><li>Átalakított Baofeng UV-5R vagy BF-888S rádió.</li><li>Külön rádióinterfész.</li><li>USB–UART adapter a <a href="./usb-uart-compatibility.html">kompatibilitási listáról</a>.</li></ul>
-<p>Vásárlás előtt mindig ellenőrizd a <a href="./usb-uart-compatibility.html">USB–UART kompatibilitási listát</a>. A lista külön jelzi az igazolt, tesztelés alatt álló és még nem igazolt adaptereket. A „nem igazolt” nem jelent automatikusan inkompatibilitást. A kiválasztott konkrét adapterpanelen a CTS és RTS jeleknek is ténylegesen elérhetőnek kell lenniük.</p>
+<p>Az alkalmazás önmagában nem rádió. Két csatlakoztatási lehetőség közül választhatsz:</p>
+<ul><li><strong>Hagyományos UART/CTS–RTS mód:</strong> megfelelő rádió, külön rádióinterfész és a <a href="./usb-uart-compatibility.html">kompatibilitási listán</a> szereplő USB–UART adapter szükséges.</li><li><strong>Zello VOX mód:</strong> az 1.11.3-as pre-release tesztverzióban USB–UART adapter nélkül is használható a rendszer; ehhez egy megfelelő audio-kábel szükséges a telefon és a rádió közé.</li></ul>
+<p class="note"><strong>Fontos:</strong> az USB–UART nélküli VOX lehetőség jelenleg kizárólag az <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3-as pre-release tesztverzióban</a> érhető el. Ez nem stabil kiadás, a funkció még tesztelés alatt áll.</p>
+<p>A rádiótípus nincs egyetlen modellre korlátozva: a rádióhoz illeszkedő bekötés és elektromos illesztés szükséges. A hagyományos UART módhoz választott adapterpanelen a CTS és RTS jeleknek is ténylegesen elérhetőnek kell lenniük.
 </div></article>
 
 <article class="step"><div class="step-no">02</div><div><h2>Töltsd le és telepítsd az alkalmazást</h2>
