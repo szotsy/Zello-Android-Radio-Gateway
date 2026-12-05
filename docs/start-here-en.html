@@ -33,9 +33,10 @@ ul{padding-left:22px}footer{padding:28px 0 45px;color:var(--muted)}
 <div class="actions"><a class="btn" href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest/download/Orfeusz.Gateway.apk">⬇ Download APK</a></div>
 
 <article class="step"><div class="step-no">01</div><div><h2>Check that you have the required hardware</h2>
-<p>The application is not a radio by itself. The following setup is required:</p>
-<ul><li>Modified Baofeng UV-5R or BF-888S radio.</li><li>Dedicated radio interface.</li><li>USB–UART adapter selected from the <a href="./usb-uart-compatibility-en.html">compatibility list</a>.</li></ul>
-<p>Always check the <a href="./usb-uart-compatibility-en.html">USB–UART compatibility list</a> before purchasing. It distinguishes verified, under-test and not-yet-verified adapters. “Not verified” does not automatically mean incompatible. The exact breakout board you choose must physically expose both CTS and RTS signals.</p>
+<p>The application is not a radio by itself. You can choose between two connection methods:</p>
+<ul><li><strong>Traditional UART/CTS–RTS mode:</strong> a suitable radio, dedicated radio interface and a USB–UART adapter from the <a href="./usb-uart-compatibility-en.html">compatibility list</a> are required.</li><li><strong>Zello VOX mode:</strong> the 1.11.3 pre-release experimentally supports operation without a USB–UART adapter, using a suitable audio cable between the phone and radio.</li></ul>
+<p class="note"><strong>Important:</strong> USB–UART-free VOX operation is currently available only in the <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3 pre-release test build</a>. It is not a stable release and the feature is still being tested.</p>
+<p>Radio choice is not limited to one model: the wiring and electrical interface must match the selected radio. For traditional UART mode, the chosen adapter board must physically expose CTS and RTS.
 </div></article>
 
 <article class="step"><div class="step-no">02</div><div><h2>Download and install the application</h2>
