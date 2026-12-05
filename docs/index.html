@@ -167,9 +167,11 @@
         <h2>Rádiókompatibilitás és szükséges hardver</h2>
         <ul>
           <li>Olyan rádió, amelynek rádióoldali bekötési pontjai azonosíthatók és hozzáférhetők.</li>
-          <li>A rádióhoz illesztett rádióinterfész.</li>
-          <li>Kompatibilis USB–UART adapter.</li>
+          <li>A rádióhoz illesztett audio/PTT rádióinterfész vagy megfelelő közvetlen kábelezés.</li>
+          <li><strong>Hagyományos UART/CTS–RTS mód:</strong> kompatibilis USB–UART adapter.</li>
+          <li><strong>Zello VOX mód:</strong> az 1.11.3-as pre-release tesztverzióban USB–UART adapter nélkül is működhet, egy megfelelő audio-kábellel a telefon és a rádió között.</li>
         </ul>
+        <p class="note"><strong>Tesztverziós funkció:</strong> az USB–UART nélküli VOX használat jelenleg csak az <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3-as pre-release-ben</a> érhető el. Ez nem stabil kiadás, a funkció még tesztelés alatt áll.</p>
         <p>Az Orfeusz Gateway nincs egyetlen rádiótípushoz kötve. Baofeng készülékek mellett megfelelő illesztéssel más kézi rádiók, akár egyszerű PMR készülékek – például egy áruházban kapható PMR rádió – is használhatók lehetnek.</p>
         <p class="note"><strong>A lényeg:</strong> ismerned kell a saját rádiód megfelelő bekötési pontjait: a mikrofonbemenetet, a hangszórókimenetet, a PTT vezérlést, valamint az esetleg szükséges zajzárjelzést. A jelszinteket és az elektromos illesztést is ellenőrizni kell; nem minden rádió köthető közvetlenül ugyanarra az interfészre.</p>
         <p class="note"><strong>USB–UART kompatibilitás:</strong> az alkalmazás többféle USB–UART adaptert kezel. Vásárlás előtt mindig ellenőrizd a <a href="./usb-uart-compatibility.html">központi kompatibilitási nyilvántartást</a>; az adapterek neve, azonosítója és tesztállapota ott naprakészen szerepel.</p>
