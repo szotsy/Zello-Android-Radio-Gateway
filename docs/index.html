@@ -137,12 +137,10 @@
       </section>
 
       <section id="parrot-mode">
-        <h2>Papagáj üzemmód – rádiós lefedettség internet nélkül</h2>
+        <h2>Papagáj üzemmód – rádiós továbbítás internet nélkül</h2>
         <div class="card">
-          <p>A Papagáj üzemmód akkor is hasznos lehet, ha nincs internetkapcsolat. Ilyenkor az Orfeusz Gateway nem a Zello-hálózaton keresztül továbbítja a hangot: a hozzá csatlakoztatott rádión veszi a rádiós adást, majd azt visszajátssza, így a vétel egy másik, távolabbi területen is hallhatóvá válhat.</p>
-          <p>Ha a kapuállomást egy jó adottságú, magasabban fekvő vagy más módon kedvező helyre telepíted – például egy dombtetőre –, segíthet áthidalni olyan rádiós árnyékokat, amelyeket dombok, hegyek vagy épületek okoznak. Így olyan helyek között is létrejöhet kapcsolat, ahol a kézi rádiók közvetlenül már nem hallják egymást.</p>
-          <p><strong>Egyszerű példa:</strong> két rádiós felhasználó között egy domb vagy egy nagyobb épület miatt megszakad a közvetlen kapcsolat. Ha egy megfelelő helyre telepített Gateway Papagáj üzemmódban működik, átveheti az egyik oldal adását, majd továbbadhatja azt a másik oldal felé.</p>
-          <p class="note"><strong>Fontos:</strong> a Papagáj üzemmód helyi rádiós továbbításra szolgál, ezért ehhez nem szükséges internet vagy Zello-kapcsolat. A tényleges lefedettség a telepítési helytől, az antennától, a rádió teljesítményétől, a terepviszonyoktól és az alkalmazott frekvenciától függ; a lefedettség növekedése nem garantálható minden helyszínen.</p>
+          <p>Papagáj módban a Gateway veszi a rádiós adást, majd visszasugározza azt internet és Zello nélkül. Egy megfelelő helyre telepített állomás segíthet áthidalni a terep vagy épületek okozta vételi árnyékokat.</p>
+          <p class="note">A tényleges lefedettség a telepítési helytől, az antennától, a rádiótól és a terepviszonyoktól függ.</p>
         </div>
       </section>
 
@@ -155,30 +153,23 @@
         </div>
       </section>
       <section id="continuous-operation">
-        <h2>Folyamatos, 0–24 órás üzem – tápellátás és akkumulátorvédelem</h2>
+        <h2>Folyamatos üzem – tápellátás</h2>
         <div class="card">
-          <p>Ha a Gateway-t futtató Android-eszköz folyamatos tápellátást kap, vagy napi 24 órában üzemel, és rendelkezik akkumulátorvédelmi vagy töltési korlátozási funkcióval, <strong>érdemes a töltési maximumot 80%-ra állítani</strong>. Ez mérsékelheti az akkumulátor tartósan magas töltöttségen tartásából eredő igénybevételt. A funkció neve gyártónként eltérhet: például Akkumulátorvédelem, Töltésvédelem vagy Töltési korlát néven találhatod meg.</p>
-          <p>Az USB–UART adapter csatlakoztatása mellett a telefon vagy táblagép töltéséhez olyan <strong>USB-C OTG hubot keress, amely támogatja az USB PD pass-through töltést</strong> (USB-C PD töltésátengedés). Így az USB-adatkapcsolat és a készülék töltése egyszerre működhet.</p>
-          <p>Régebbi, micro-USB csatlakozós készülékhez <strong>töltőbemenettel rendelkező OTG Y-kábel</strong> lehet szükséges. Vásárlás előtt ellenőrizd az egyidejű USB-host/adatkapcsolat és töltés támogatását mind a kiegészítőnél, mind az Android-eszköznél: ez nem minden készüléken és adapterrel működik.</p>
-          <p><strong>Keresési kifejezések:</strong> <em>USB-C OTG hub PD pass-through</em>, <em>USB-C OTG hub with charging</em>, illetve micro-USB esetén <em>OTG Y-cable with charging input</em>.</p>
+          <p>Hosszú távú használatnál érdemes bekapcsolni az Android-eszköz akkumulátorvédelmét, és 80%-os töltési korlátot beállítani, ha a készülék támogatja.</p>
+          <p>Ha az USB–UART adapter mellett tölteni is szeretnéd a telefont, USB-C OTG hubra van szükség PD pass-through töltéssel. Micro-USB-s készülékhez töltőbemenetes OTG Y-kábel használható. Vásárlás előtt ellenőrizd, hogy a telefon és az adapter is támogatja-e az egyidejű adatkapcsolatot és töltést.</p>
         </div>
       </section>
       <section>
         <h2>Rádiókompatibilitás és szükséges hardver</h2>
+        <p>Az Orfeusz Gateway többféle rádióval használható, ha a hang- és vezérlőcsatlakozások megfelelően illeszkednek.</p>
         <ul>
-          <li>Olyan rádió, amelynek rádióoldali bekötési pontjai azonosíthatók és hozzáférhetők.</li>
-          <li>A rádióhoz illesztett audio/PTT rádióinterfész vagy megfelelő közvetlen kábelezés.</li>
-          <li><strong>Hagyományos UART/CTS–RTS mód:</strong> kompatibilis USB–UART adapter.</li>
-          <li><strong>Zello VOX mód:</strong> az 1.11.3-as pre-release tesztverzióban USB–UART adapter nélkül is működhet, egy megfelelő audio-kábellel a telefon és a rádió között.</li>
+          <li><strong>Hagyományos UART/CTS–RTS mód:</strong> rádióinterfész és kompatibilis USB–UART adapter szükséges.</li>
+          <li><strong>Zello VOX mód:</strong> az 1.11.3-as pre-release tesztverzióban USB–UART adapter nélkül, egy megfelelő audio-kábellel is kipróbálható.</li>
         </ul>
-        <p class="note"><strong>Tesztverziós funkció:</strong> az USB–UART nélküli VOX használat jelenleg csak az <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3-as pre-release-ben</a> érhető el. Ez nem stabil kiadás, a funkció még tesztelés alatt áll.</p>
-        <p>Az Orfeusz Gateway nincs egyetlen rádiótípushoz kötve. Baofeng készülékek mellett megfelelő illesztéssel más kézi rádiók, akár egyszerű PMR készülékek – például egy áruházban kapható PMR rádió – is használhatók lehetnek.</p>
-        <p class="note"><strong>A lényeg:</strong> ismerned kell a saját rádiód megfelelő bekötési pontjait: a mikrofonbemenetet, a hangszórókimenetet, a PTT vezérlést, valamint az esetleg szükséges zajzárjelzést. A jelszinteket és az elektromos illesztést is ellenőrizni kell; nem minden rádió köthető közvetlenül ugyanarra az interfészre.</p>
-        <p class="note"><strong>USB–UART kompatibilitás:</strong> az alkalmazás többféle USB–UART adaptert kezel. Vásárlás előtt mindig ellenőrizd a <a href="./usb-uart-compatibility.html">központi kompatibilitási nyilvántartást</a>; az adapterek neve, azonosítója és tesztállapota ott naprakészen szerepel.</p>
-        <p class="note">A bemutatott Baofeng UV-5R bekötés egy konkrét példa, nem kizárólagos követelmény. Más rádióhoz a saját készülék bekötési pontjaihoz és jelszintjeihez illesztett interfész szükséges. A <a href="./wiring.html">bekötési útmutató</a> az interfész felépítését és az UV-5R példát mutatja be.</p>
+        <p class="note">A VOX jelenleg tesztfunkció, nem része a stabil kiadásnak. <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3 pre-release letöltése</a>.</p>
+        <p>A rádió típusától függően a mikrofon-, hangszóró- és PTT-csatlakozásokat kell megfelelően bekötni. Vásárlás előtt ellenőrizd az adaptereket a <a href="./usb-uart-compatibility.html">USB–UART kompatibilitási listában</a>. A <a href="./wiring.html">bekötési útmutató</a> segít a csatlakoztatásban.</p>
       </section>
 
-      <section><h2>USB–UART adapterek kompatibilitása</h2><div class="card"><p>Az adapterek aktuális adatait és vizsgálati eredményeit a központi JSON-nyilvántartás szolgáltatja.</p><p><a href="./usb-uart-compatibility.html">Kompatibilitási lista és adaptervizsgálati kérelem →</a></p></div></section>
       <section class="gallery">
         <h2>A rendszer bemutatása</h2>
         <p>Az alábbiak szemléltető, AI-val újrarenderelt képek az eredeti rendszerről készült fényképek alapján. Az elektromos kapcsolás és az apró részletek nem feltétlenül pontosak; építéshez kizárólag az ellenőrzött műszaki dokumentáció használható.</p>
