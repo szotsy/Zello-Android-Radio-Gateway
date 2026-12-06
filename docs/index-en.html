@@ -120,12 +120,10 @@
           </div>
         </section>
         <section id="parrot-mode">
-          <h2>Parrot mode – extend radio coverage without the internet</h2>
+          <h2>Parrot mode – radio retransmission without the internet</h2>
           <div class="card">
-            <p>Parrot mode can be useful even when there is no internet connection. In this mode, Orfeusz Gateway does not relay audio through the Zello network. Instead, it receives a radio transmission through the connected radio and plays it back, allowing the message to be heard in another, more distant area.</p>
-            <p>When the gateway is installed at a well-positioned, elevated or otherwise suitable location – for example, on a hilltop – it can help overcome radio shadow areas caused by hills, mountains or buildings. This may make communication possible between locations where handheld radios cannot reach each other directly.</p>
-            <p><strong>Example:</strong> two radio users cannot communicate directly because a hill or a large building blocks the signal. A suitably positioned Gateway operating in Parrot mode can receive one user's transmission and retransmit it towards the other side.</p>
-            <p class="note"><strong>Please note:</strong> Parrot mode provides local radio retransmission, so no internet or Zello connection is required. Actual coverage depends on the installation site, antenna, radio power, terrain and frequency used; improved coverage cannot be guaranteed at every location.</p>
+            <p>In Parrot mode, the Gateway receives a radio transmission and retransmits it without internet or Zello. A well-positioned station can help overcome coverage shadows caused by terrain or buildings.</p>
+            <p class="note">Actual coverage depends on the installation site, antenna, radio and terrain.</p>
           </div>
         </section>
         <section>
@@ -137,29 +135,22 @@
           </div>
         </section>
         <section id="continuous-operation">
-          <h2>Continuous 24/7 operation – power and battery protection</h2>
+          <h2>Continuous operation – power</h2>
           <div class="card">
-            <p>If the Android device running the Gateway is powered continuously or operates 24/7, and it has a battery-protection or charge-limit feature, <strong>we recommend setting the charging limit to 80%</strong>. This can reduce the stress associated with keeping the battery at a high state of charge for extended periods. The feature name varies by manufacturer; look for Battery protection, Charging protection or Charge limit in the device settings.</p>
-            <p>To keep the phone or tablet charging while the USB–UART adapter remains connected, look for a <strong>USB-C OTG hub with USB Power Delivery (PD) pass-through charging</strong>. This allows USB data connectivity and device charging to operate at the same time.</p>
-            <p>For older devices with a micro-USB port, an <strong>OTG Y-cable with a charging input</strong> may be required. Before purchasing, verify simultaneous USB-host/data operation and charging support on both the accessory and the Android device. Not every device or OTG adapter supports this mode.</p>
-            <p><strong>Search terms:</strong> <em>USB-C OTG hub PD pass-through</em>, <em>USB-C OTG hub with charging</em>, or, for micro-USB devices, <em>OTG Y-cable with charging input</em>.</p>
+            <p>For long-term operation, enable battery protection and set an 80% charge limit if your Android device supports it.</p>
+            <p>To charge the phone while using a USB–UART adapter, use a USB-C OTG hub with PD pass-through. For micro-USB devices, a charging OTG Y-cable may work. Check that both the phone and accessory support simultaneous data and charging.</p>
           </div>
         </section>
         <section>
           <h2>Radio compatibility and required hardware</h2>
+          <p>Orfeusz Gateway can work with different radio models when their audio and control connections are correctly interfaced.</p>
           <ul>
-            <li>A radio with identifiable and accessible connection points.</li>
-            <li>An audio/PTT radio interface or suitable direct cable connection adapted to that radio.</li>
-            <li><strong>Traditional UART/CTS–RTS mode:</strong> a compatible USB–UART adapter.</li>
-            <li><strong>Zello VOX mode:</strong> the 1.11.3 pre-release experimentally supports operation without a USB–UART adapter, using a suitable audio cable between the phone and radio.</li>
+            <li><strong>Traditional UART/CTS–RTS mode:</strong> a radio interface and compatible USB–UART adapter are required.</li>
+            <li><strong>Zello VOX mode:</strong> the 1.11.3 pre-release can be tested without a USB–UART adapter, using a suitable audio cable.</li>
           </ul>
-          <p class="note"><strong>Pre-release test feature:</strong> USB–UART-free VOX operation is currently available only in the <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3 pre-release</a>. It is not a stable release and remains under testing.</p>
-          <p>Orfeusz Gateway is not limited to one radio model. In addition to Baofeng radios, other handheld radios – including suitable basic PMR units sold at retail stores – may also be used with the correct interface adaptation.</p>
-          <p class="note"><strong>The key requirement:</strong> you must know the relevant connection points on your radio: microphone input, speaker output, PTT control and, where required, the squelch signal. Signal levels and electrical interfacing must also be checked; not every radio can be connected directly to the same interface.</p>
-          <p class="note"><strong>USB–UART compatibility:</strong> the application supports multiple USB–UART adapters. Always check the <a href="./usb-uart-compatibility-en.html">central compatibility registry</a> before purchasing; current adapter names, identifiers and test status are maintained there.</p>
-          <p class="note">The Baofeng UV-5R wiring shown is one specific example, not an exclusive requirement. Other radios need an interface adapted to their own connection points and signal levels. The <a href="./wiring-en.html">wiring guide</a> describes the interface design and the UV-5R example.</p>
+          <p class="note">VOX is currently a test feature and is not included in the stable release. <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">Download the 1.11.3 pre-release</a>.</p>
+          <p>Depending on the radio, the microphone, speaker and PTT connections must be wired correctly. Check adapter models in the <a href="./usb-uart-compatibility-en.html">USB–UART compatibility list</a>. The <a href="./wiring-en.html">wiring guide</a> explains the connections.</p>
         </section>
-        <section><h2>USB–UART adapter compatibility</h2><div class="card"><p>Current adapter details and test results are supplied by the central JSON registry.</p><p><a href="./usb-uart-compatibility-en.html">Compatibility list and adapter testing request →</a></p></div></section>
         <section class="gallery">
           <h2>System overview</h2>
           <p>The following are illustrative images re-rendered with AI based on photographs of the original system. The electrical circuit and small details may not be exact. Only verified technical documentation should be used when building the hardware.</p>
