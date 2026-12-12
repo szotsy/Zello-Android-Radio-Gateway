@@ -36,7 +36,7 @@ jobs:
       - name: Apply TTS diagnostics patch
         run: |
           set -euo pipefail
-          git -C "$PROJECT_DIR" apply --recount "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
+          git -C "$PROJECT_DIR" apply --recount --verbose "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
           echo "TTS diagnostics patch applied successfully."
 
       - name: Set up Java
