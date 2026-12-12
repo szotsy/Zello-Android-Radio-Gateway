@@ -225,7 +225,7 @@
                  } catch (Exception e) {
                      releaseHourlySpeechPlayer();
                      if (pendingHourlySpeechFile != null) pendingHourlySpeechFile.delete();
-@@ -6381,6 +6508,14 @@
+@@ -6381,3 +6508,11 @@
          }, GLOBAL_TTS_DELAY_MS);
      }
  
