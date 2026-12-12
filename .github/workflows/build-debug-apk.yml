@@ -1,0 +1,57 @@
+name: Orfeusz Gateway DEBUG APK
+
+on:
+  push:
+    branches:
+      - "develop/**"
+      - "feature/**"
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: "Source release tag"
+        required: true
+        default: "1.11.4"
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout workflow and patches
+        uses: actions/checkout@v4
+
+      - name: Download Android source archive
+        env:
+          SOURCE_TAG: ${{ github.event.inputs.source_tag || '1.11.4' }}
+        run: |
+          set -euo pipefail
+          curl -fL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${SOURCE_TAG}/Orfeusz.Gateway_Source_v${SOURCE_TAG}.zip" -o source.zip
+          unzip -q source.zip -d source
+          ROOT="$(find source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          test -n "$ROOT"
+          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build DEBUG APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload DEBUG APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orfeusz-Gateway-debug-${{ github.sha }}
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
