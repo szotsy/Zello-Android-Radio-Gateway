@@ -33,6 +33,12 @@ jobs:
           test -n "$ROOT"
           echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
 
+      - name: Apply TTS diagnostics patch
+        run: |
+          set -euo pipefail
+          git -C "$PROJECT_DIR" apply "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
+          echo "TTS diagnostics patch applied successfully."
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
