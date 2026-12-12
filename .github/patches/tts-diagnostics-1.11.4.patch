@@ -96,6 +96,14 @@
 +        return value == null || value.trim().isEmpty() ? "(nincs adat)" : value;
 +    }
 +
++    private int safeMediaDuration(MediaPlayer player) {
++        try { return player.getDuration(); } catch (Exception ignored) { return -1; }
++    }
++
++    private int safeMediaPosition(MediaPlayer player) {
++        try { return player.getCurrentPosition(); } catch (Exception ignored) { return -1; }
++    }
++
 +    private String describeInstalledTtsEngines() {
 +        try {
 +            android.content.Intent intent = new android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE);
@@ -225,15 +233,3 @@
                  } catch (Exception e) {
                      releaseHourlySpeechPlayer();
                      if (pendingHourlySpeechFile != null) pendingHourlySpeechFile.delete();
-@@ -6381,3 +6508,11 @@
-         }, GLOBAL_TTS_DELAY_MS);
-     }
- 
-+    private int safeMediaDuration(MediaPlayer player) {
-+        try { return player.getDuration(); } catch (Exception ignored) { return -1; }
-+    }
-+
-+    private int safeMediaPosition(MediaPlayer player) {
-+        try { return player.getCurrentPosition(); } catch (Exception ignored) { return -1; }
-+    }
-
