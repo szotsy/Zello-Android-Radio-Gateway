@@ -1,0 +1,239 @@
+--- a/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java
++++ b/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java
+@@ -5672,7 +5672,13 @@
+         handler.postDelayed(() -> {
+             if (engine != hourlyTts && engine != weatherTts) return;
+             if (HOURLY_ANNOUNCEMENT_UTTERANCE.equals(utteranceId) && !hourlyAnnouncementActive) return;
++            logDiagnostic("TTS-TRACE", "speak() hívás előtt; engine=" + describeTtsEngine(engine)
++                    + "; utteranceId=" + utteranceId + "; szöveghossz=" + text.length()
++                    + "; queue=QUEUE_FLUSH; thread=" + Thread.currentThread().getName());
+             int result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
++            logDiagnostic("TTS-TRACE", "speak() visszatért; result=" + result
++                    + (result == TextToSpeech.SUCCESS ? " (SUCCESS)" : result == TextToSpeech.ERROR ? " (ERROR)" : " (ismeretlen)")
++                    + "; utteranceId=" + utteranceId);
+             if (result == TextToSpeech.ERROR) {
+                 logDiagnostic("TTS-HIBA", "A közös TTS-felolvasás nem indult el: " + utteranceId);
+                 if (HOURLY_ANNOUNCEMENT_UTTERANCE.equals(utteranceId))
+@@ -6067,11 +6073,30 @@
+             speakWithGlobalDelay(weatherTts, speechText, WEATHER_TTS_UTTERANCE);
+             return;
+         }
++        logDiagnostic("WEATHER-TTS-ENGINE", "Időjárás TTS motor inicializálása indul.");
+         weatherTts = new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
++            logDiagnostic("WEATHER-TTS-ENGINE", "Inicializálási callback; status=" + status
++                    + (status == TextToSpeech.SUCCESS ? " (SUCCESS)" : " (ERROR)")
++                    + "; engine=" + describeTtsEngine(weatherTts));
+             if (status == TextToSpeech.SUCCESS && weatherTts != null) {
+                 weatherTts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                         .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
++                weatherTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
++                    @Override public void onStart(String utteranceId) {
++                        logDiagnostic("WEATHER-TTS-CALLBACK", "onStart; utteranceId=" + utteranceId
++                                + "; thread=" + Thread.currentThread().getName());
++                    }
++                    @Override public void onDone(String utteranceId) {
++                        logDiagnostic("WEATHER-TTS-CALLBACK", "onDone; utteranceId=" + utteranceId
++                                + "; thread=" + Thread.currentThread().getName());
++                    }
++                    @Override public void onError(String utteranceId) {
++                        logDiagnostic("WEATHER-TTS-CALLBACK-HIBA", "onError; utteranceId=" + utteranceId
++                                + "; thread=" + Thread.currentThread().getName());
++                    }
++                });
++                logDiagnostic("WEATHER-TTS-ENGINE", "AudioAttributes beállítva; " + describeTtsEngine(weatherTts));
+                 speakWithGlobalDelay(weatherTts, speechText, WEATHER_TTS_UTTERANCE);
+             } else {
+                 logDiagnostic("WEATHER-TTS-HIBA", "Az időjárás TTS-motor nem indult el.");
+@@ -6114,8 +6139,15 @@
+     private void initializeHourlyTts() {
+         if (hourlyTts != null || hourlyTtsInitializing) return;
+         hourlyTtsInitializing = true;
++        logDiagnostic("TTS-ENGINE", "TTS inicializálás indul; készülék=" + Build.MANUFACTURER + " " + Build.MODEL
++                + "; Android API=" + Build.VERSION.SDK_INT + "; Android release=" + Build.VERSION.RELEASE
++                + "; locale=" + java.util.Locale.getDefault()
++                + "; elérhető TTS motorok=" + describeInstalledTtsEngines());
+         hourlyTts = new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
+             hourlyTtsInitializing = false;
++            logDiagnostic("TTS-ENGINE", "TTS inicializálási callback; status=" + status
++                    + (status == TextToSpeech.SUCCESS ? " (SUCCESS)" : " (ERROR)")
++                    + "; engine=" + describeTtsEngine(hourlyTts));
+             if (status != TextToSpeech.SUCCESS || hourlyTts == null) {
+                 hourlyTtsReady = false;
+                 logDiagnostic("STATION-ID-TTS", "A TTS-motor inicializálása sikertelen.");
+@@ -6136,6 +6168,8 @@
+                     .build());
+             hourlyTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                 @Override public void onStart(String utteranceId) {
++                    logDiagnostic("TTS-CALLBACK", "onStart; utteranceId=" + utteranceId
++                            + "; callbackThread=" + Thread.currentThread().getName());
+                     if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
+                         logDiagnostic("STATION-ID-TTS", "Az Android TTS-motor megkezdte a tényleges bemondás hangfájlba szintetizálását.");
+                     } else if (utteranceId != null && utteranceId.startsWith(PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX)) {
+@@ -6146,6 +6180,8 @@
+                     }
+                 }
+                 @Override public void onDone(String utteranceId) {
++                    logDiagnostic("TTS-CALLBACK", "onDone; utteranceId=" + utteranceId
++                            + "; callbackThread=" + Thread.currentThread().getName());
+                     if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
+                         handler.removeCallbacks(hourlyTtsSynthesisTimeout);
+                         handler.post(() -> {
+@@ -6167,6 +6203,8 @@
+                     }
+                 }
+                 @Override public void onError(String utteranceId) {
++                    logDiagnostic("TTS-CALLBACK-HIBA", "onError; utteranceId=" + utteranceId
++                            + "; callbackThread=" + Thread.currentThread().getName());
+                     if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
+                         handler.removeCallbacks(hourlyTtsSynthesisTimeout);
+                         handler.post(() -> recoverHourlyTts("Az Android TTS hanggenerálási callback hibát jelzett"));
+@@ -6212,13 +6250,81 @@
+         speakWithGlobalDelay(hourlyTts, previewText, STATION_ID_LOCAL_TEST_UTTERANCE);
+     }
+ 
++    private String safeTtsValue(String value) {
++        return value == null || value.trim().isEmpty() ? "(nincs adat)" : value;
++    }
++
++    private String describeInstalledTtsEngines() {
++        try {
++            android.content.Intent intent = new android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE);
++            java.util.List<android.content.pm.ResolveInfo> services = getPackageManager().queryIntentServices(intent, 0);
++            StringBuilder result = new StringBuilder();
++            for (android.content.pm.ResolveInfo service : services) {
++                if (service.serviceInfo == null) continue;
++                if (result.length() > 0) result.append(" | ");
++                result.append(service.serviceInfo.packageName).append("/").append(service.serviceInfo.name);
++            }
++            return result.length() == 0 ? "(nincs felsorolható motor)" : result.toString();
++        } catch (Exception e) {
++            return "lekérdezési hiba=" + e.getClass().getSimpleName() + ": " + e.getMessage();
++        }
++    }
++
++    private String describeTtsEngine(TextToSpeech engine) {
++        if (engine == null) return "(engine=null)";
++        StringBuilder info = new StringBuilder();
++        try { info.append("defaultEngine=").append(safeTtsValue(engine.getDefaultEngine())); }
++        catch (Exception e) { info.append("defaultEngineLekérdezésiHiba=").append(e.getClass().getSimpleName()); }
++        try {
++            android.speech.tts.Voice voice = engine.getDefaultVoice();
++            info.append("; voice=").append(voice == null ? "(nincs)" : voice.getName());
++            if (voice != null) info.append("; locale=").append(voice.getLocale())
++                    .append("; networkRequired=").append(voice.isNetworkConnectionRequired());
++        } catch (Exception e) { info.append("; voiceLekérdezésiHiba=").append(e.getClass().getSimpleName()); }
++        try { info.append("; language=").append(engine.getLanguage()); }
++        catch (Exception e) { info.append("; languageLekérdezésiHiba=").append(e.getClass().getSimpleName()); }
++        try { info.append("; voicesCount=").append(engine.getVoices() == null ? 0 : engine.getVoices().size()); }
++        catch (Exception e) { info.append("; voicesLekérdezésiHiba=").append(e.getClass().getSimpleName()); }
++        return info.toString();
++    }
++
++    private void logTtsOutputDevices(String stage) {
++        try {
++            AudioManager manager = (AudioManager) getSystemService(AUDIO_SERVICE);
++            if (manager == null) {
++                logDiagnostic("TTS-AUDIO-ROUTE", stage + "; AudioManager=null");
++                return;
++            }
++            StringBuilder outputs = new StringBuilder();
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++                for (android.media.AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
++                    if (outputs.length() > 0) outputs.append(" | ");
++                    outputs.append("type=").append(device.getType())
++                            .append("; product=").append(device.getProductName())
++                            .append("; id=").append(device.getId())
++                            .append("; address=").append(device.getAddress());
++                }
++            }
++            logDiagnostic("TTS-AUDIO-ROUTE", stage + "; mode=" + manager.getMode()
++                    + "; speakerphone=" + manager.isSpeakerphoneOn()
++                    + "; musicVolume=" + manager.getStreamVolume(AudioManager.STREAM_MUSIC)
++                    + "/" + manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
++                    + "; outputs=" + (outputs.length() == 0 ? "(nincs felsorolható kimenet)" : outputs));
++        } catch (Exception e) {
++            logDiagnostic("TTS-AUDIO-ROUTE", stage + "; kimeneti útvonal lekérdezési hiba="
++                    + e.getClass().getSimpleName() + ": " + e.getMessage());
++        }
++    }
++
+     private boolean applyHourlyTtsLanguage() {
+         if (hourlyTts == null) return false;
+         // Let Android use the user's currently configured default TTS engine and voice.
+         hourlyTtsReady = true;
+         String voiceName = hourlyTts.getDefaultVoice() != null
+                 ? hourlyTts.getDefaultVoice().getName() : "rendszer alapértelmezett hang";
+-        logDiagnostic("STATION-ID-TTS", "A rendszer alapértelmezett TTS-hangja használatban: " + voiceName);
++        logDiagnostic("STATION-ID-TTS", "A rendszer alapértelmezett TTS-hangja használatban: " + voiceName
++                + "; részletes motoradatok: " + describeTtsEngine(hourlyTts));
++        logTtsOutputDevices("TTS motor inicializálva");
+         return true;
+     }
+ 
+@@ -6308,7 +6414,14 @@
+             String synthId = HOURLY_SYNTH_UTTERANCE_PREFIX + SystemClock.elapsedRealtime();
+             handler.removeCallbacks(hourlyTtsSynthesisTimeout);
+             handler.postDelayed(hourlyTtsSynthesisTimeout, 30000L);
++            logDiagnostic("TTS-SYNTH", "synthesizeToFile() indul; engine=" + describeTtsEngine(hourlyTts)
++                    + "; utteranceId=" + synthId + "; file=" + pendingHourlySpeechFile.getAbsolutePath()
++                    + "; textLength=" + text.length() + "; timeout=30000ms");
+             int result = hourlyTts.synthesizeToFile(text, new Bundle(), pendingHourlySpeechFile, synthId);
++            logDiagnostic("TTS-SYNTH", "synthesizeToFile() visszatért; result=" + result
++                    + (result == TextToSpeech.SUCCESS ? " (SUCCESS)" : result == TextToSpeech.ERROR ? " (ERROR)" : " (ismeretlen)")
++                    + "; utteranceId=" + synthId + "; fileExists=" + pendingHourlySpeechFile.exists()
++                    + "; fileBytes=" + (pendingHourlySpeechFile.exists() ? pendingHourlySpeechFile.length() : 0L));
+             if (result == TextToSpeech.ERROR) {
+                 handler.removeCallbacks(hourlyTtsSynthesisTimeout);
+                 recoverHourlyTts("A TTS hangfájl-előállítása azonnal hibát jelzett");
+@@ -6353,8 +6466,13 @@
+                     player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                             .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
++                    logDiagnostic("TTS-MEDIAPLAYER", "MediaPlayer előkészítés; file="
++                            + pendingHourlySpeechFile.getAbsolutePath() + "; bytes=" + pendingHourlySpeechFile.length());
++                    logTtsOutputDevices("MediaPlayer prepare előtt");
+                     player.setDataSource(pendingHourlySpeechFile.getAbsolutePath());
+                     player.setOnCompletionListener(mp -> {
++                        logDiagnostic("TTS-MEDIAPLAYER", "onCompletion; duration=" + mp.getDuration()
++                                + "ms; position=" + mp.getCurrentPosition() + "ms");
+                         releaseHourlySpeechPlayer();
+                         playRogerForAnnouncement(() -> {
+                             if (pendingHourlySpeechFile != null) pendingHourlySpeechFile.delete();
+@@ -6363,14 +6481,23 @@
+                         });
+                     });
+                     player.setOnErrorListener((mp, what, extra) -> {
++                        logDiagnostic("TTS-MEDIAPLAYER-HIBA", "onError; what=" + what + "; extra=" + extra
++                                + "; duration=" + safeMediaDuration(mp) + "; position=" + safeMediaPosition(mp));
+                         releaseHourlySpeechPlayer();
+                         if (pendingHourlySpeechFile != null) pendingHourlySpeechFile.delete();
+                         pendingHourlySpeechFile = null;
+                         finishHourlyAnnouncement("A rádiós TTS-hanglejátszás hibát adott; Roger nem kerül kiküldésre", false);
+                         return true;
+                     });
+-                    player.setOnPreparedListener(MediaPlayer::start);
++                    player.setOnPreparedListener(mp -> {
++                        logDiagnostic("TTS-MEDIAPLAYER", "onPrepared; duration=" + mp.getDuration()
++                                + "ms; audioSessionId=" + mp.getAudioSessionId() + "; start() következik.");
++                        logTtsOutputDevices("MediaPlayer onPrepared előtt");
++                        mp.start();
++                        logDiagnostic("TTS-MEDIAPLAYER", "start() meghívva; isPlaying=" + mp.isPlaying());
++                    });
+                     player.prepareAsync();
++                    logDiagnostic("TTS-MEDIAPLAYER", "prepareAsync() meghívva.");
+                 } catch (Exception e) {
+                     releaseHourlySpeechPlayer();
+                     if (pendingHourlySpeechFile != null) pendingHourlySpeechFile.delete();
+@@ -6381,6 +6508,14 @@
+         }, GLOBAL_TTS_DELAY_MS);
+     }
+ 
++    private int safeMediaDuration(MediaPlayer player) {
++        try { return player.getDuration(); } catch (Exception ignored) { return -1; }
++    }
++
++    private int safeMediaPosition(MediaPlayer player) {
++        try { return player.getCurrentPosition(); } catch (Exception ignored) { return -1; }
++    }
+
