@@ -1,19 +1,21 @@
-# GRN PTT tesztalkalmazás
+# GRN fizikai PTT-gombfigyelő
 
-Ez egy különálló Android tesztalkalmazás a GRNClient médiagombos PTT-vezérlésének ellenőrzésére.
+Ez az alkalmazás nem szintetikus médiagomb-eseményeket küld. Android kisegítő szolgáltatáson keresztül naplózza a valódi fizikai gombeseményeket, miközben az eseményt továbbengedi az előtérben futó alkalmazásnak.
 
-## Tesztelés
+## Használat
 
-1. Telepítsd és indítsd el a GRNClientet.
-2. Csatlakozz egy tesztcsatornához.
-3. Indítsd el a GRN PTT tesztalkalmazást.
-4. A három médiagomb-típust egyenként próbáld ki: tartsd nyomva a gombot, majd engedd fel.
-5. Figyeld a GRNClient adásjelzését, és egy másik klienssel ellenőrizd, hogy valóban elindult és leállt-e az adás.
+1. Telepítsd az APK-t.
+2. Nyisd meg, majd válaszd a **Kisegítő lehetőség engedélyezése** gombot.
+3. Az Android beállításaiban engedélyezd a **GRN fizikai gombfigyelő** szolgáltatást.
+4. Indítsd el a GRNClientet, csatlakozz egy tesztcsatornához, és hagyd előtérben.
+5. Nyomd meg a vizsgálni kívánt fizikai hangerő-, PTT- vagy Bluetooth-gombot.
+6. Válts vissza a tesztalkalmazásra, majd frissítsd a naplót.
 
-A tesztalkalmazás az Android `AudioManager.dispatchMediaKeyEvent()` API-ját használja. Az Android az eseményt az aktív médiavezérlőnek továbbítja, ezért nem garantált, hogy a GRNClient kapja meg.
+A naplóban a DOWN a lenyomás, az UP a felengedés. A keyCode mező megmutatja, milyen Android-gombkódot látott a rendszer.
 
-Az alkalmazás nem módosítja a GRNClientet, és nem olvassa annak adás/vétel állapotát. Ez kizárólag a PTT-vezérlés első, célzott próbája.
+## Fontos
 
-## APK
-
-A GitHub Actions automatikusan lefordítja az APK-t minden, a tesztágra érkező módosítás után. A kész fájl a workflow futásának **Artifacts** részéből tölthető le.
+- A szolgáltatás false értékkel engedi tovább a billentyűeseményt, tehát nem nyeli el azt.
+- A naplózás önmagában nem bizonyítja, hogy a GRNClient feldolgozta az eseményt; a GRNClient adásjelzését is ellenőrizni kell.
+- Androidon a hangerőgombokat a rendszer is kezelheti, ezért a tényleges továbbítás eszköz- és rendszerfüggő.
+- A kisegítő szolgáltatás csak a teszt idejére legyen engedélyezve; a vizsgálat után kikapcsolható.
