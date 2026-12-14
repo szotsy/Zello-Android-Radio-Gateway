@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_observer_description">A valódi fizikai billentyű- és PTT-gombesemények naplózása; az eseményeket továbbengedi az aktív alkalmazásnak.</string>
+</resources>
