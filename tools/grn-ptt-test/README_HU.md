@@ -19,3 +19,5 @@ A naplóban a DOWN a lenyomás, az UP a felengedés. A keyCode mező megmutatja,
 - A naplózás önmagában nem bizonyítja, hogy a GRNClient feldolgozta az eseményt; a GRNClient adásjelzését is ellenőrizni kell.
 - Androidon a hangerőgombokat a rendszer is kezelheti, ezért a tényleges továbbítás eszköz- és rendszerfüggő.
 - A kisegítő szolgáltatás csak a teszt idejére legyen engedélyezve; a vizsgálat után kikapcsolható.
+
+A diagnosztikai APK külön tesztágon készül; a Gateway főágát nem módosítja.
