@@ -1,125 +1,102 @@
 package hu.videotourzala.grnptttest;
 
 import android.app.Activity;
-import android.media.AudioManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-
 public class MainActivity extends Activity {
-    private AudioManager audio;
+    static final String PREFS = "grn_key_observer";
+    static final String LOG_KEY = "events";
+    private SharedPreferences prefs;
     private TextView status;
     private TextView log;
-    private int heldKey = KeyEvent.KEYCODE_HEADSETHOOK;
-    private boolean keyDown;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        audio = (AudioManager) getSystemService(AUDIO_SERVICE);
-
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(20, 20, 20, 20);
 
         TextView title = new TextView(this);
-        title.setText("GRN PTT teszt");
-        title.setTextSize(25);
+        title.setText("GRN fizikai PTT-gomb teszt");
+        title.setTextSize(23);
         title.setGravity(Gravity.CENTER);
         page.addView(title);
 
         TextView info = new TextView(this);
-        info.setText("Indítsd el a GRNClientet, csatlakozz egy teszt szobához, majd próbáld ki a gombokat. A gomb nyomva tartása DOWN, felengedése UP médiagomb-eseményt küld.");
+        info.setText("Ez a verzió a valódi telefonos és Bluetooth-gombnyomásokat figyeli. Nem generál műgomb-eseményt, és a naplózás után továbbengedi a gombnyomást az aktív alkalmazásnak.");
         info.setTextSize(15);
         info.setPadding(0, 14, 0, 14);
         page.addView(info);
 
+        Button settings = new Button(this);
+        settings.setText("1. Kisegítő lehetőség engedélyezése");
+        settings.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        page.addView(settings);
+
         status = new TextView(this);
-        status.setText("Állapot: készenlét");
-        status.setTextSize(17);
-        status.setPadding(0, 8, 0, 12);
+        status.setTextSize(14);
+        status.setPadding(0, 8, 0, 8);
         page.addView(status);
 
-        addHoldButton(page, "HEADSETHOOK", KeyEvent.KEYCODE_HEADSETHOOK);
-        addHoldButton(page, "MEDIA PLAY/PAUSE", KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
-        addHoldButton(page, "MEDIA PLAY", KeyEvent.KEYCODE_MEDIA_PLAY);
+        TextView steps = new TextView(this);
+        steps.setText("2. Kapcsold be a „GRN fizikai gombfigyelő” szolgáltatást.\n3. Lépj vissza, majd indítsd el a GRNClientet és csatlakozz.\n4. A GRNClient legyen az előtérben, és nyomd meg a vizsgálni kívánt PTT-/hangerő-/Bluetooth-gombot.\n5. Gyere vissza ide, és frissítsd a naplót.\n\nA naplóban a DOWN a lenyomás, az UP a felengedés. A szolgáltatás nem fogyasztja el az eseményt.");
+        steps.setTextSize(14);
+        steps.setPadding(0, 8, 0, 12);
+        page.addView(steps);
 
-        Button stop = new Button(this);
-        stop.setText("Biztonsági felengedés");
-        stop.setOnClickListener(v -> releaseHeldKey());
-        page.addView(stop);
+        Button refresh = new Button(this);
+        refresh.setText("Napló frissítése");
+        refresh.setOnClickListener(v -> refreshLog());
+        page.addView(refresh);
 
-        TextView note = new TextView(this);
-        note.setText("Fontos: az eseményt az Android az aktív médiavezérlőnek továbbítja. Nem garantált, hogy a GRNClient kapja meg. A sikeres PTT-t a GRNClient adásjelzésén és egy másik klienssel is ellenőrizd. Ha adásban maradna, használd a GRNClient saját leállító gombját.");
-        note.setTextSize(13);
-        note.setPadding(0, 12, 0, 10);
-        page.addView(note);
+        Button clear = new Button(this);
+        clear.setText("Napló törlése");
+        clear.setOnClickListener(v -> {
+            prefs.edit().remove(LOG_KEY).apply();
+            refreshLog();
+        });
+        page.addView(clear);
 
         log = new TextView(this);
         log.setTextSize(12);
+        log.setTextIsSelectable(true);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(log);
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(page);
+        refreshLog();
     }
 
-    private void addHoldButton(LinearLayout parent, String label, int keyCode) {
-        Button button = new Button(this);
-        button.setText(label + "\n(nyomva tartva)");
-        button.setOnTouchListener((v, event) -> {
-            if (event.getAction() == MotionEvent.ACTION_DOWN) {
-                if (keyDown) releaseHeldKey();
-                heldKey = keyCode;
-                sendKey(KeyEvent.ACTION_DOWN, keyCode);
-                keyDown = true;
-                status.setText("Állapot: lenyomva – " + KeyEvent.keyCodeToString(keyCode));
-                return true;
-            }
-            if (event.getAction() == MotionEvent.ACTION_UP || event.getAction() == MotionEvent.ACTION_CANCEL) {
-                if (keyDown && heldKey == keyCode) releaseHeldKey();
-                return true;
-            }
-            return true;
-        });
-        parent.addView(button, new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    private void sendKey(int action, int code) {
-        long now = SystemClock.uptimeMillis();
-        KeyEvent event = new KeyEvent(now, now, action, code, 0);
-        try {
-            audio.dispatchMediaKeyEvent(event);
-            addLog((action == KeyEvent.ACTION_DOWN ? "DOWN " : "UP ")
-                    + KeyEvent.keyCodeToString(code) + " elküldve");
-        } catch (Exception e) {
-            addLog("HIBA: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+    @Override protected void onResume() {
+        super.onResume();
+        if (status != null) {
+            status.setText("Szolgáltatás állapota: " +
+                    (isObserverEnabled() ? "engedélyezve" : "NINCS engedélyezve"));
         }
+        refreshLog();
     }
 
-    private void releaseHeldKey() {
-        if (keyDown) {
-            sendKey(KeyEvent.ACTION_UP, heldKey);
-            keyDown = false;
-        }
-        if (status != null) status.setText("Állapot: felengedve");
+    private boolean isObserverEnabled() {
+        String enabled = Settings.Secure.getString(getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        String component = new ComponentName(this, KeyObserverService.class).flattenToString();
+        return enabled != null && enabled.toLowerCase().contains(component.toLowerCase());
     }
 
-    private void addLog(String line) {
-        String time = new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
-        log.append(time + "  " + line + "\n");
-    }
-
-    @Override protected void onPause() {
-        releaseHeldKey();
-        super.onPause();
+    private void refreshLog() {
+        if (log == null) return;
+        String value = prefs.getString(LOG_KEY, "");
+        log.setText(value == null || value.isEmpty()
+                ? "Még nincs rögzített gombesemény." : value);
     }
 }
