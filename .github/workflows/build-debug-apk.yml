@@ -48,7 +48,7 @@ jobs:
       - name: Apply Remote Roger preview and scheduled standby
         run: |
           set -euo pipefail
-          cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
+          cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a1.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a2.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a3.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a4.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
           python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
 
       - name: Set up Java
