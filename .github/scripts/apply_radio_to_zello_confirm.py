@@ -23,7 +23,7 @@ once('    private LinearLayout rogerCardView;\n',
 once('        selectedRogerTone = Math.max(0, Math.min(4, gatewayPrefs.getInt("roger_tone", 1)));\n',
 '''        selectedRogerTone = Math.max(0, Math.min(4, gatewayPrefs.getInt("roger_tone", 1)));
         radioToZelloConfirmEnabled = gatewayPrefs.getBoolean("radio_to_zello_confirm_enabled", false);
-        radioToZelloConfirmTone = Math.max(0, Math.min(4, gatewayPrefs.getInt("radio_to_zello_confirm_tone", 1)));
+        radioToZelloConfirmTone = Math.max(0, Math.min(5, gatewayPrefs.getInt("radio_to_zello_confirm_tone", 1)));
 ''', 'preference loading')
 
 once('''        // Adapter identity and Roger control are aligned to the same full-width centerline.
@@ -300,7 +300,6 @@ once('''        radios[selectedRogerTone].setChecked(true);
         Button importCustom = new Button(this);
         importCustom.setText(tr("WAV importálása (max. 1 MB)"));
         importCustom.setOnClickListener(v -> {
-            dialog.dismiss();
             startCustomRogerImport();
         });
         panel.addView(importCustom);
@@ -312,8 +311,7 @@ once('''        radios[selectedRogerTone].setChecked(true);
             if (selectedRogerTone == 5) selectedRogerTone = 1;
             gatewayPrefs.edit().putInt("roger_tone", selectedRogerTone).apply();
             Toast.makeText(this, tr("Saját Roger hang törölve."), Toast.LENGTH_SHORT).show();
-            dialog.dismiss();
-            showRogerDialog();
+            Toast.makeText(this, tr("Saját Roger hang törölve."), Toast.LENGTH_SHORT).show();
         });
         panel.addView(removeCustom);
         AlertDialog dialog = new AlertDialog.Builder(this)''', 'Roger import controls')
@@ -329,8 +327,6 @@ once('''    private static final int ROGER_SAMPLE_RATE = 44100;''',
             Toast.makeText(this, tr("A fájlválasztó nem indítható: ") + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
-
-    private void importCustomRoger(java.net.URI unused) { }
 
     private static final int ROGER_SAMPLE_RATE = 44100;''', 'Roger import launcher')
 
