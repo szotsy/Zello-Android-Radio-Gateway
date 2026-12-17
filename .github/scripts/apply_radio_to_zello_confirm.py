@@ -261,6 +261,158 @@ once('    private void releaseZelloPttIfNeeded() {',
 
     private void releaseZelloPttIfNeeded() {''', 'confirmation playback')
 
+
+# Add a user-imported Roger WAV stored privately in the app (not as a URI reference).
+once('    private int selectedRogerTone;\n',
+'''    private int selectedRogerTone;
+    private static final int REQUEST_IMPORT_CUSTOM_ROGER = 6107;
+    private static final long MAX_CUSTOM_ROGER_BYTES = 1024L * 1024L;
+    private static final String CUSTOM_ROGER_FILE = "custom_roger.wav";
+''', 'custom Roger fields')
+
+once('''    private static final String[] ROGER_TONE_NAMES = {
+            "01 – Emelkedő", "02 – Lépegető", "03 – Felfutó", "04 – Lefutó", "05 – Digitális"
+    };''',
+'''    private static final String[] ROGER_TONE_NAMES = {
+            "01 – Emelkedő", "02 – Lépegető", "03 – Felfutó", "04 – Lefutó", "05 – Digitális", "06 – Saját WAV"
+    };''', 'custom Roger label')
+
+once('''        selectedRogerTone = Math.max(0, Math.min(4, gatewayPrefs.getInt("roger_tone", 1)));''',
+'''        selectedRogerTone = Math.max(0, Math.min(5, gatewayPrefs.getInt("roger_tone", 1)));''', 'custom Roger preference range')
+
+once('''        RadioButton[] radios = new RadioButton[5];
+        for (int i = 0; i < 5; i++) {''',
+'''        RadioButton[] radios = new RadioButton[ROGER_TONE_NAMES.length];
+        for (int i = 0; i < radios.length; i++) {''', 'normal Roger choices')
+
+once('''        radios[selectedRogerTone].setChecked(true);
+        panel.addView(choices);
+        AlertDialog dialog = new AlertDialog.Builder(this)''',
+'''        radios[Math.min(selectedRogerTone, radios.length - 1)].setChecked(true);
+        panel.addView(choices);
+        TextView customInfo = new TextView(this);
+        customInfo.setText(new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).exists()
+                ? tr("Saját WAV importálva. A telefon eredeti fájlja törölhető.")
+                : tr("Saját hanghoz válaszd a Saját WAV lehetőséget, majd importálj egy fájlt."));
+        customInfo.setTextColor(Color.LTGRAY);
+        customInfo.setTextSize(12);
+        panel.addView(customInfo);
+        Button importCustom = new Button(this);
+        importCustom.setText(tr("WAV importálása (max. 1 MB)"));
+        importCustom.setOnClickListener(v -> {
+            dialog.dismiss();
+            startCustomRogerImport();
+        });
+        panel.addView(importCustom);
+        Button removeCustom = new Button(this);
+        removeCustom.setText(tr("Saját WAV törlése"));
+        removeCustom.setOnClickListener(v -> {
+            java.io.File custom = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
+            if (custom.exists()) custom.delete();
+            if (selectedRogerTone == 5) selectedRogerTone = 1;
+            gatewayPrefs.edit().putInt("roger_tone", selectedRogerTone).apply();
+            Toast.makeText(this, tr("Saját Roger hang törölve."), Toast.LENGTH_SHORT).show();
+            dialog.dismiss();
+            showRogerDialog();
+        });
+        panel.addView(removeCustom);
+        AlertDialog dialog = new AlertDialog.Builder(this)''', 'Roger import controls')
+
+once('''    private static final int ROGER_SAMPLE_RATE = 44100;''',
+'''    private void startCustomRogerImport() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("audio/*");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"audio/wav", "audio/x-wav", "audio/wave"});
+        try { startActivityForResult(pick, REQUEST_IMPORT_CUSTOM_ROGER); }
+        catch (Exception e) {
+            Toast.makeText(this, tr("A fájlválasztó nem indítható: ") + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void importCustomRoger(java.net.URI unused) { }
+
+    private static final int ROGER_SAMPLE_RATE = 44100;''', 'Roger import launcher')
+
+once('''        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_EXPORT_LOG_ZIP''',
+'''        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_IMPORT_CUSTOM_ROGER && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            java.io.File target = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
+            java.io.File temp = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE + ".tmp");
+            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+                 java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
+                if (in == null) throw new java.io.IOException("A kiválasztott fájl nem olvasható.");
+                byte[] buffer = new byte[8192];
+                int n;
+                long total = 0;
+                while ((n = in.read(buffer)) != -1) {
+                    total += n;
+                    if (total > MAX_CUSTOM_ROGER_BYTES) throw new java.io.IOException("A WAV fájl nagyobb 1 MB-nál.");
+                    out.write(buffer, 0, n);
+                }
+                out.flush();
+                if (total < 44) throw new java.io.IOException("A fájl nem érvényes WAV.");
+                byte[] header = new byte[44];
+                try (java.io.FileInputStream check = new java.io.FileInputStream(temp)) {
+                    if (check.read(header) != 44 || header[0] != 'R' || header[1] != 'I' || header[2] != 'F'
+                            || header[3] != 'F' || header[8] != 'W' || header[9] != 'A'
+                            || header[10] != 'V' || header[11] != 'E') {
+                        throw new java.io.IOException("Csak valódi WAV fájl választható.");
+                    }
+                    int channels = (header[22] & 255) | ((header[23] & 255) << 8);
+                    int rate = (header[24] & 255) | ((header[25] & 255) << 8)
+                            | ((header[26] & 255) << 16) | ((header[27] & 255) << 24);
+                    int bits = (header[34] & 255) | ((header[35] & 255) << 8);
+                    int encoding = (header[20] & 255) | ((header[21] & 255) << 8);
+                    if (encoding != 1 || channels != 1 || rate != ROGER_SAMPLE_RATE || bits != 16) {
+                        throw new java.io.IOException("A WAV formátuma nem támogatott. Mono, 16 bites, 44,1 kHz PCM WAV szükséges.");
+                    }
+                }
+                if (!temp.renameTo(target)) {
+                    try (java.io.InputStream copy = new java.io.FileInputStream(temp);
+                         java.io.OutputStream dest = new java.io.FileOutputStream(target)) {
+                        byte[] b = new byte[8192]; int count;
+                        while ((count = copy.read(b)) != -1) dest.write(b, 0, count);
+                    }
+                    temp.delete();
+                }
+                selectedRogerTone = 5;
+                gatewayPrefs.edit().putInt("roger_tone", 5).apply();
+                Toast.makeText(this, tr("Saját Roger WAV importálva."), Toast.LENGTH_LONG).show();
+                logDiagnostic("ROGER", "Saját WAV importálva, méret: " + total + " bájt.");
+            } catch (Exception e) {
+                temp.delete();
+                Toast.makeText(this, tr("WAV importálási hiba: ") + e.getMessage(), Toast.LENGTH_LONG).show();
+                logDiagnostic("ROGER", "Saját WAV importálási hiba: " + e.getMessage());
+            }
+        }
+        if (requestCode == REQUEST_EXPORT_LOG_ZIP''', 'import WAV result handler')
+
+# Make loadRogerPcm read the private imported WAV when the custom option is selected.
+start = s.find('    private short[] loadRogerPcm(int toneIndex) throws java.io.IOException {')
+end = s.find('    private void playRogerToneThenRelease() {', start)
+if start < 0 or end < 0: raise SystemExit("Roger PCM method anchors not found")
+method = s[start:end]
+method = method.replace('''        String file = files[Math.max(0, Math.min(files.length - 1, toneIndex))];
+        try (java.io.InputStream input = getAssets().open(file);''',
+'''        boolean custom = toneIndex == 5;
+        String file = custom ? CUSTOM_ROGER_FILE : files[Math.max(0, Math.min(files.length - 1, toneIndex))];
+        java.io.InputStream source = custom
+                ? new java.io.FileInputStream(new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE))
+                : getAssets().open(file);
+        try (java.io.InputStream input = source;''')
+if method == s[start:end]: raise SystemExit("Could not adapt Roger WAV loader")
+s = s[:start] + method + s[end:]
+
+# Keep the RTS asserted briefly before and after the RF tone so its beginning/end are not clipped.
+once('''                track.setVolume(1f); track.play();
+                Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);''',
+'''                Thread.sleep(250L);
+                track.setVolume(1f); track.play();
+                Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
+                Thread.sleep(250L);''', 'Roger confirmation RTS settling gaps')
+
 p.write_text(s, encoding="utf-8")
 print("Compact side-by-side Roger and independent radio-to-Zello confirmation controls installed.")
 
