@@ -56,8 +56,8 @@ jobs:
           path = Path(sys.argv[1])
           source = path.read_text(encoding="utf-8")
           source = source.replace(
-              "    private void maybeRunHostPing() {\\n        if (scheduledStandbyActive) return;\\n",
-              "    private void maybeRunHostPing() {\\n",
+              "    private void maybeRunHostPing() {\n        if (scheduledStandbyActive) return;\n",
+              "    private void maybeRunHostPing() {\n",
               1
           )
           source = source.replace(
