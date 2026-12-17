@@ -228,3 +228,5 @@ once('    private void releaseZelloPttIfNeeded() {',
 
 p.write_text(s, encoding="utf-8")
 print("Compact side-by-side Roger and independent radio-to-Zello confirmation controls installed.")
+
+# Trigger DEBUG workflow for the confirmation-button visibility fix.
