@@ -11,17 +11,20 @@ def once(old, new, label):
         raise SystemExit(f"{label}: expected exactly one anchor, found {n}")
     s = s.replace(old, new, 1)
 
-once('''            if (zelloMessageOutActive != previousMessageOutActive) {
-                markRadioTxActivity(zelloMessageOutActive ? "Zello MESSAGE_OUT adás kezdete" : "Zello MESSAGE_OUT adás vége");
-            }''',
-'''            if (zelloMessageOutActive != previousMessageOutActive) {
-                markRadioTxActivity(zelloMessageOutActive ? "Zello MESSAGE_OUT adás kezdete" : "Zello MESSAGE_OUT adás vége");
-                if (previousMessageOutActive && !zelloMessageOutActive
-                        && radioToZelloConfirmEnabled && isUartModeActive()
-                        && !papagajModeActive && !isVoxHoldEnabled() && !scheduledStandbyActive) {
-                    handler.postDelayed(this::playRadioToZelloConfirmation, 120L);
-                }
-            }''', 'radio-to-Zello transmission end transition')
+once('''                } else {
+                    if (zelloPttDown) sendZelloPtt(false);
+                    // Echo announces its incoming message before audio playback starts.
+                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
+                }''',
+'''                } else {
+                    if (zelloPttDown) sendZelloPtt(false);
+                    // The handheld radio released PTT: send the selected trill back from the gateway radio.
+                    if (radioToZelloConfirmEnabled && isUartModeActive() && !papagajModeActive
+                            && !papagajDtmfLearning && !isVoxHoldEnabled() && !scheduledStandbyActive) {
+                        handler.postDelayed(this::playRadioToZelloConfirmation, 180L);
+                    }
+                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
+                }''', 'radio RX release confirmation trigger')
 
 once('    private LinearLayout rogerCardView;\n',
 '''    private LinearLayout rogerCardView;
