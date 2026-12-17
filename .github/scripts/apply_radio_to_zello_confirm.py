@@ -508,3 +508,128 @@ for service_name in ("GatewayKeepAliveService.java", "RemoteAccessService.java")
     service.write_text(source.replace(old, "R.drawable.ic_stat_walkie_talkie", 1), encoding="utf-8")
 
 print("Walkie-talkie notification icon installed for gateway and remote-service notifications.")
+
+
+# Expose only safe, non-hardware settings in OG Remote: RF confirmation and scheduled standby.
+remote_path = Path(sys.argv[1]) / "app/src/main/java/com/videotourzala/zellogateway/RemoteAccessServer.java"
+remote = remote_path.read_text(encoding="utf-8")
+
+def remote_once(old, new, label):
+    global remote
+    count = remote.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor, found {count}")
+    remote = remote.replace(old, new, 1)
+
+remote_once(
+    "<label><input type='checkbox' id='stationEnabled'> Óránkénti állomásazonosító</label>",
+    """<label><input type='checkbox' id='stationEnabled'> Óránkénti állomásazonosító</label>
+<hr style='border-color:#383838;margin:14px 0'>
+<h3>Adásvégi visszacsapás</h3>
+<label><input type='checkbox' id='rfConfirmEnabled'> Rádió → Zello adásvégi jelzés</label>
+<label style='display:block;margin:10px 0 4px'>Visszacsapás hangja</label>
+<select class='field' id='rfConfirmTone' style='letter-spacing:normal'>
+<option value='0'>01 – Emelkedő</option><option value='1'>02 – Lépegető</option><option value='2'>03 – Felfutó</option><option value='3'>04 – Lefutó</option><option value='4'>05 – Digitális</option><option value='5'>06 – Saját WAV</option>
+</select>
+<hr style='border-color:#383838;margin:14px 0'>
+<h3>Üzemidőzítő</h3>
+<label><input type='checkbox' id='remoteScheduleEnabled'> Ütemezett üzemszünet</label>
+<div class='grid' style='grid-template-columns:1fr 1fr;gap:10px;margin-top:8px'>
+<div><label for='remoteScheduleStart'>Kezdés</label><input class='field' id='remoteScheduleStart' type='time'></div>
+<div><label for='remoteScheduleEnd'>Befejezés</label><input class='field' id='remoteScheduleEnd' type='time'></div>
+</div>
+<p class='actionhint'>Az ütemezés csak a rádiós átjátszást szünetelteti; az USB-kapcsolat és a Gateway felügyelete aktív marad.</p>""",
+    "Remote settings controls"
+)
+
+remote_once(
+    "if(document.activeElement!==$('stationText'))$('stationText').value=s.stationIdText||'';",
+    """if(document.activeElement!==$('stationText'))$('stationText').value=s.stationIdText||'';
+if($('rfConfirmEnabled')&&document.activeElement!==$('rfConfirmEnabled'))$('rfConfirmEnabled').checked=!!s.radioToZelloConfirmEnabled;
+if($('rfConfirmTone')&&document.activeElement!==$('rfConfirmTone'))$('rfConfirmTone').value=String(s.radioToZelloConfirmTone??1);
+if($('remoteScheduleEnabled')&&document.activeElement!==$('remoteScheduleEnabled'))$('remoteScheduleEnabled').checked=!!s.gatewayScheduleEnabled;
+if($('remoteScheduleStart')&&document.activeElement!==$('remoteScheduleStart'))$('remoteScheduleStart').value=s.gatewayScheduleStart||'22:00';
+if($('remoteScheduleEnd')&&document.activeElement!==$('remoteScheduleEnd'))$('remoteScheduleEnd').value=s.gatewayScheduleEnd||'06:00';""",
+    "Remote settings load"
+)
+
+remote_once(
+    "['stationIdEnabled',$('stationEnabled').checked]];",
+    """['stationIdEnabled',$('stationEnabled').checked],
+['radioToZelloConfirmEnabled',$('rfConfirmEnabled').checked],
+['radioToZelloConfirmTone',$('rfConfirmTone').value],
+['gatewayScheduleEnabled',$('remoteScheduleEnabled').checked],
+['gatewayScheduleStart',$('remoteScheduleStart').value],
+['gatewayScheduleEnd',$('remoteScheduleEnd').value]];""",
+    "Remote settings save"
+)
+
+remote_once(
+    "document.activeElement!==$('voxTimeout'))await loadRemoteSettings();",
+    """document.activeElement!==$('voxTimeout')&&document.activeElement!==$('rfConfirmEnabled')&&document.activeElement!==$('rfConfirmTone')&&document.activeElement!==$('remoteScheduleEnabled')&&document.activeElement!==$('remoteScheduleStart')&&document.activeElement!==$('remoteScheduleEnd'))await loadRemoteSettings();""",
+    "Remote settings live-refresh focus guard"
+)
+
+remote_path.write_text(remote, encoding="utf-8")
+
+main_path = Path(sys.argv[1]) / "app/src/main/java/com/videotourzala/zellogateway/MainActivity.java"
+main = main_path.read_text(encoding="utf-8")
+
+def main_once(old, new, label):
+    global main
+    count = main.count(old)
+    if count != 1:
+        raise SystemExit(f"{label}: expected exactly one anchor, found {count}")
+    main = main.replace(old, new, 1)
+
+main_once(
+    '+ "\\"rogerTone\\":" + selectedRogerTone + ","',
+    '''+ "\\"rogerTone\\":" + selectedRogerTone + ","
+                + "\\"radioToZelloConfirmEnabled\\":" + gatewayPrefs.getBoolean("radio_to_zello_confirm_enabled", false) + ","
+                + "\\"radioToZelloConfirmTone\\":" + gatewayPrefs.getInt("radio_to_zello_confirm_tone", 1) + ","
+                + "\\"gatewayScheduleEnabled\\":" + gatewayPrefs.getBoolean(PREF_GATEWAY_SCHEDULE_ENABLED, false) + ","
+                + "\\"gatewayScheduleStart\\":\\"" + remoteJsonEscape(gatewayPrefs.getString(PREF_GATEWAY_SCHEDULE_START, "22:00")) + "\\","
+                + "\\"gatewayScheduleEnd\\":\\"" + remoteJsonEscape(gatewayPrefs.getString(PREF_GATEWAY_SCHEDULE_END, "06:00")) + "\\","''',
+    "Remote settings JSON"
+)
+
+main_once(
+    '        if ("weatherEnabled".equals(key)) {',
+    '''        if ("radioToZelloConfirmEnabled".equals(key)) {
+            boolean on = "true".equalsIgnoreCase(value) || "1".equals(value);
+            radioToZelloConfirmEnabled = on;
+            gatewayPrefs.edit().putBoolean("radio_to_zello_confirm_enabled", on).apply();
+            logDiagnostic("REMOTE", "Rádió → Zello adásvégi visszacsapás távolról " + (on ? "bekapcsolva." : "kikapcsolva."));
+            return "Adásvégi visszacsapás " + (on ? "bekapcsolva." : "kikapcsolva.");
+        }
+        if ("radioToZelloConfirmTone".equals(key)) {
+            int tone;
+            try { tone = Integer.parseInt(value); } catch (Exception e) { return "Érvénytelen visszacsapás-hang."; }
+            if (tone < 0 || tone > 5) return "A visszacsapás hangja 0–5 között választható.";
+            if (tone == 5 && !new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).isFile())
+                return "Előbb importáld a saját WAV hangot a Gateway készüléken.";
+            radioToZelloConfirmTone = tone;
+            gatewayPrefs.edit().putInt("radio_to_zello_confirm_tone", tone).apply();
+            logDiagnostic("REMOTE", "Adásvégi visszacsapás hangja távolról módosítva: " + ROGER_TONE_NAMES[tone]);
+            return "Adásvégi visszacsapás hangja mentve.";
+        }
+        if ("gatewayScheduleEnabled".equals(key)) {
+            boolean on = "true".equalsIgnoreCase(value) || "1".equals(value);
+            gatewayPrefs.edit().putBoolean(PREF_GATEWAY_SCHEDULE_ENABLED, on).apply();
+            logDiagnostic("REMOTE", "Ütemezett üzemszünet távolról " + (on ? "bekapcsolva." : "kikapcsolva."));
+            return "Ütemezett üzemszünet " + (on ? "bekapcsolva." : "kikapcsolva.");
+        }
+        if ("gatewayScheduleStart".equals(key) || "gatewayScheduleEnd".equals(key)) {
+            if (value == null || !value.matches("^(?:[01]\\\\d|2[0-3]):[0-5]\\\\d$"))
+                return "Az időpont formátuma HH:MM legyen.";
+            String pref = "gatewayScheduleStart".equals(key) ? PREF_GATEWAY_SCHEDULE_START : PREF_GATEWAY_SCHEDULE_END;
+            gatewayPrefs.edit().putString(pref, value).apply();
+            logDiagnostic("REMOTE", "Üzemidőzítő időpontja távolról módosítva: " + value);
+            return "Üzemidőzítő időpontja mentve: " + value;
+        }
+        if ("weatherEnabled".equals(key)) {''',
+    "Remote setting handlers"
+)
+
+main_path.write_text(main, encoding="utf-8")
+print("OG Remote now exposes RF end-of-transmission confirmation and safe scheduled-standby controls.")
