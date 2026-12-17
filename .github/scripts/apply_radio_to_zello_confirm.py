@@ -81,7 +81,7 @@ once('''        if (rogerBadge != null) {
             updateRogerBadge();
         }
         if (radioToZelloConfirmCardView != null) {
-            boolean showConfirm = uart && !papagajModeActive;
+            boolean showConfirm = !papagajModeActive && !isVoxHoldEnabled();
             radioToZelloConfirmCardView.setVisibility(showConfirm ? View.VISIBLE : View.GONE);
             updateRadioToZelloConfirmBadge();
         }
