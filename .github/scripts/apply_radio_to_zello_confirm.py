@@ -11,6 +11,18 @@ def once(old, new, label):
         raise SystemExit(f"{label}: expected exactly one anchor, found {n}")
     s = s.replace(old, new, 1)
 
+once('''            if (zelloMessageOutActive != previousMessageOutActive) {
+                markRadioTxActivity(zelloMessageOutActive ? "Zello MESSAGE_OUT adás kezdete" : "Zello MESSAGE_OUT adás vége");
+            }''',
+'''            if (zelloMessageOutActive != previousMessageOutActive) {
+                markRadioTxActivity(zelloMessageOutActive ? "Zello MESSAGE_OUT adás kezdete" : "Zello MESSAGE_OUT adás vége");
+                if (previousMessageOutActive && !zelloMessageOutActive
+                        && radioToZelloConfirmEnabled && isUartModeActive()
+                        && !papagajModeActive && !isVoxHoldEnabled() && !scheduledStandbyActive) {
+                    handler.postDelayed(this::playRadioToZelloConfirmation, 120L);
+                }
+            }''', 'radio-to-Zello transmission end transition')
+
 once('    private LinearLayout rogerCardView;\n',
 '''    private LinearLayout rogerCardView;
     private LinearLayout radioToZelloConfirmCardView;
@@ -182,13 +194,8 @@ once('''    private void showRogerDialog() {''',
     private void showRogerDialog() {''', 'confirmation button dialog and tone preview')
 
 once('            sendBroadcast(new Intent(action));\n            zelloPttDown = down;',
-'''            boolean wasDown = zelloPttDown;
-            sendBroadcast(new Intent(action));
-            zelloPttDown = down;
-            if (!down && wasDown && radioToZelloConfirmEnabled && isUartModeActive()
-                    && !papagajModeActive && !scheduledStandbyActive) {
-                handler.postDelayed(this::playRadioToZelloConfirmation, 120L);
-            }''', 'Zello PTT release transition')
+'''            sendBroadcast(new Intent(action));
+            zelloPttDown = down;''', 'Zello PTT state transition')
 once('    private void releaseZelloPttIfNeeded() {',
 '''    private void playRadioToZelloConfirmation() {
         if (!radioToZelloConfirmEnabled || !isUartModeActive() || papagajModeActive
