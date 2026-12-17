@@ -402,12 +402,17 @@ if method == s[start:end]: raise SystemExit("Could not adapt Roger WAV loader")
 s = s[:start] + method + s[end:]
 
 # Keep the RTS asserted briefly before and after the RF tone so its beginning/end are not clipped.
-once('''                track.setVolume(1f); track.play();
-                Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);''',
-'''                Thread.sleep(250L);
-                track.setVolume(1f); track.play();
-                Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
-                Thread.sleep(250L);''', 'Roger confirmation RTS settling gaps')
+# Add a 250 ms RTS settling margin before and after the RF confirmation tone.
+confirm_start = s.find('    private void playRadioToZelloConfirmation() {')
+confirm_end = s.find('    private void releaseZelloPttIfNeeded() {', confirm_start)
+if confirm_start < 0 or confirm_end < 0:
+    raise SystemExit("Confirmation playback method anchors not found")
+confirm_method = s[confirm_start:confirm_end]
+old_audio = "                track.setVolume(1f); track.play();\n                Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);"
+if confirm_method.count(old_audio) != 1:
+    raise SystemExit("Confirmation playback audio anchor is not unique")
+confirm_method = confirm_method.replace(old_audio, "                Thread.sleep(250L);\n" + old_audio + "\n                Thread.sleep(250L);", 1)
+s = s[:confirm_start] + confirm_method + s[confirm_end:]
 
 p.write_text(s, encoding="utf-8")
 print("Compact side-by-side Roger and independent radio-to-Zello confirmation controls installed.")
