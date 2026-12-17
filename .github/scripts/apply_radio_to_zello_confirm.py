@@ -443,7 +443,7 @@ helper = r"""
 
 anchor = '    private short[] loadRogerPcm(int toneIndex) throws java.io.IOException {'
 if s.count(anchor) != 1: raise SystemExit("Roger PCM insertion anchor is not unique")
-s = s.replace(anchor, helper + "\\n" + anchor, 1)
+s = s.replace(anchor, helper + "\n" + anchor, 1)
 
 start = s.find(anchor)
 end = s.find('    private void playRogerToneThenRelease() {', start)
