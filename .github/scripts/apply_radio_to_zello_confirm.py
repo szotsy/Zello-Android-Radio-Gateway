@@ -441,7 +441,11 @@ helper = r"""
     }
 """
 
-start = s.find('    private short[] loadRogerPcm(int toneIndex) throws java.io.IOException {')
+anchor = '    private short[] loadRogerPcm(int toneIndex) throws java.io.IOException {'
+if s.count(anchor) != 1: raise SystemExit("Roger PCM insertion anchor is not unique")
+s = s.replace(anchor, helper + "\\n" + anchor, 1)
+
+start = s.find(anchor)
 end = s.find('    private void playRogerToneThenRelease() {', start)
 if start < 0 or end < 0: raise SystemExit("Roger PCM method anchors not found")
 method = s[start:end]
