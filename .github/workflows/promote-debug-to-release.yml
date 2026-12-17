@@ -102,10 +102,10 @@ jobs:
           gradle_file = root / "app/build.gradle"
           av = app_version.read_text(encoding="utf-8")
           gradle = gradle_file.read_text(encoding="utf-8")
-          av, n1 = re.subn(r'(VERSION_NAME\\s*=\\s*")[^"]+(")', rf'\\g<1>{version}\\2', av, count=1)
-          av, n2 = re.subn(r'(VERSION_CODE\\s*=\\s*)\\d+', lambda m: m.group(1) + str(int(m.group(0).split("=")[1].strip()) + 1), av, count=1)
-          gradle, n3 = re.subn(r"(versionName\\s+')[^']+(')", rf'\\g<1>{version}\\2', gradle, count=1)
-          gradle, n4 = re.subn(r'(versionCode\\s+)\\d+', lambda m: m.group(1) + str(int(m.group(0).split()[1]) + 1), gradle, count=1)
+          av, n1 = re.subn(r'(VERSION_NAME\s*=\s*")[^"]+(")', rf'\g<1>{version}\\2', av, count=1)
+          av, n2 = re.subn(r'(VERSION_CODE\s*=\s*)\d+', lambda m: m.group(1) + str(int(m.group(0).split("=")[1].strip()) + 1), av, count=1)
+          gradle, n3 = re.subn(r"(versionName\s+')[^']+(')", rf'\g<1>{version}\\2', gradle, count=1)
+          gradle, n4 = re.subn(r'(versionCode\s+)\d+', lambda m: m.group(1) + str(int(m.group(0).split()[1]) + 1), gradle, count=1)
           if (n1, n2, n3, n4) != (1, 1, 1, 1):
               raise SystemExit(f"Version update mismatch: AppVersion name/code={n1}/{n2}, Gradle name/code={n3}/{n4}")
           app_version.write_text(av, encoding="utf-8")
