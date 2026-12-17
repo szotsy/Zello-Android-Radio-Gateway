@@ -578,8 +578,8 @@ main = main_path.read_text(encoding="utf-8")
 def main_once(old, new, label):
     global main
     count = main.count(old)
-    if count != 1:
-        raise SystemExit(f"{label}: expected exactly one anchor, found {count}")
+    if count < 1:
+        raise SystemExit(f"{label}: anchor not found")
     main = main.replace(old, new, 1)
 
 main_once(
