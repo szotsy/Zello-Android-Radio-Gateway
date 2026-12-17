@@ -523,44 +523,19 @@ def remote_once(old, new, label):
 
 remote_once(
     "<label><input type='checkbox' id='stationEnabled'> Óránkénti állomásazonosító</label>",
-    """<label><input type='checkbox' id='stationEnabled'> Óránkénti állomásazonosító</label>
-<hr style='border-color:#383838;margin:14px 0'>
-<h3>Adásvégi visszacsapás</h3>
-<label><input type='checkbox' id='rfConfirmEnabled'> Rádió → Zello adásvégi jelzés</label>
-<label style='display:block;margin:10px 0 4px'>Visszacsapás hangja</label>
-<select class='field' id='rfConfirmTone' style='letter-spacing:normal'>
-<option value='0'>01 – Emelkedő</option><option value='1'>02 – Lépegető</option><option value='2'>03 – Felfutó</option><option value='3'>04 – Lefutó</option><option value='4'>05 – Digitális</option><option value='5'>06 – Saját WAV</option>
-</select>
-<hr style='border-color:#383838;margin:14px 0'>
-<h3>Üzemidőzítő</h3>
-<label><input type='checkbox' id='remoteScheduleEnabled'> Ütemezett üzemszünet</label>
-<div class='grid' style='grid-template-columns:1fr 1fr;gap:10px;margin-top:8px'>
-<div><label for='remoteScheduleStart'>Kezdés</label><input class='field' id='remoteScheduleStart' type='time'></div>
-<div><label for='remoteScheduleEnd'>Befejezés</label><input class='field' id='remoteScheduleEnd' type='time'></div>
-</div>
-<p class='actionhint'>Az ütemezés csak a rádiós átjátszást szünetelteti; az USB-kapcsolat és a Gateway felügyelete aktív marad.</p>""",
+    """<label><input type='checkbox' id='stationEnabled'> Óránkénti állomásazonosító</label><hr style='border-color:#383838;margin:14px 0'><h3>Adásvégi visszacsapás</h3><label><input type='checkbox' id='rfConfirmEnabled'> Rádió → Zello adásvégi jelzés</label><label style='display:block;margin:10px 0 4px'>Visszacsapás hangja</label><select class='field' id='rfConfirmTone' style='letter-spacing:normal'><option value='0'>01 – Emelkedő</option><option value='1'>02 – Lépegető</option><option value='2'>03 – Felfutó</option><option value='3'>04 – Lefutó</option><option value='4'>05 – Digitális</option><option value='5'>06 – Saját WAV</option></select><hr style='border-color:#383838;margin:14px 0'><h3>Üzemidőzítő</h3><label><input type='checkbox' id='remoteScheduleEnabled'> Ütemezett üzemszünet</label><div class='grid' style='grid-template-columns:1fr 1fr;gap:10px;margin-top:8px'><div><label for='remoteScheduleStart'>Kezdés</label><input class='field' id='remoteScheduleStart' type='time'></div><div><label for='remoteScheduleEnd'>Befejezés</label><input class='field' id='remoteScheduleEnd' type='time'></div></div><p class='actionhint'>Az ütemezés csak a rádiós átjátszást szünetelteti; az USB-kapcsolat és a Gateway felügyelete aktív marad.</p>""",
     "Remote settings controls"
 )
 
 remote_once(
     "if(document.activeElement!==$('stationText'))$('stationText').value=s.stationIdText||'';",
-    """if(document.activeElement!==$('stationText'))$('stationText').value=s.stationIdText||'';
-if($('rfConfirmEnabled')&&document.activeElement!==$('rfConfirmEnabled'))$('rfConfirmEnabled').checked=!!s.radioToZelloConfirmEnabled;
-if($('rfConfirmTone')&&document.activeElement!==$('rfConfirmTone'))$('rfConfirmTone').value=String(s.radioToZelloConfirmTone??1);
-if($('remoteScheduleEnabled')&&document.activeElement!==$('remoteScheduleEnabled'))$('remoteScheduleEnabled').checked=!!s.gatewayScheduleEnabled;
-if($('remoteScheduleStart')&&document.activeElement!==$('remoteScheduleStart'))$('remoteScheduleStart').value=s.gatewayScheduleStart||'22:00';
-if($('remoteScheduleEnd')&&document.activeElement!==$('remoteScheduleEnd'))$('remoteScheduleEnd').value=s.gatewayScheduleEnd||'06:00';""",
+    """if(document.activeElement!==$('stationText'))$('stationText').value=s.stationIdText||'';if($('rfConfirmEnabled')&&document.activeElement!==$('rfConfirmEnabled'))$('rfConfirmEnabled').checked=!!s.radioToZelloConfirmEnabled;if($('rfConfirmTone')&&document.activeElement!==$('rfConfirmTone'))$('rfConfirmTone').value=String(s.radioToZelloConfirmTone??1);if($('remoteScheduleEnabled')&&document.activeElement!==$('remoteScheduleEnabled'))$('remoteScheduleEnabled').checked=!!s.gatewayScheduleEnabled;if($('remoteScheduleStart')&&document.activeElement!==$('remoteScheduleStart'))$('remoteScheduleStart').value=s.gatewayScheduleStart||'22:00';if($('remoteScheduleEnd')&&document.activeElement!==$('remoteScheduleEnd'))$('remoteScheduleEnd').value=s.gatewayScheduleEnd||'06:00';""",
     "Remote settings load"
 )
 
 remote_once(
     "['stationIdEnabled',$('stationEnabled').checked]];",
-    """['stationIdEnabled',$('stationEnabled').checked],
-['radioToZelloConfirmEnabled',$('rfConfirmEnabled').checked],
-['radioToZelloConfirmTone',$('rfConfirmTone').value],
-['gatewayScheduleEnabled',$('remoteScheduleEnabled').checked],
-['gatewayScheduleStart',$('remoteScheduleStart').value],
-['gatewayScheduleEnd',$('remoteScheduleEnd').value]];""",
+    """['stationIdEnabled',$('stationEnabled').checked],['radioToZelloConfirmEnabled',$('rfConfirmEnabled').checked],['radioToZelloConfirmTone',$('rfConfirmTone').value],['gatewayScheduleEnabled',$('remoteScheduleEnabled').checked],['gatewayScheduleStart',$('remoteScheduleStart').value],['gatewayScheduleEnd',$('remoteScheduleEnd').value]];""",
     "Remote settings save"
 )
 
