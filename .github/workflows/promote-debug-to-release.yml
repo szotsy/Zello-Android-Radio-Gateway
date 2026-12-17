@@ -75,6 +75,7 @@ jobs:
       - name: Recreate the approved DEBUG source tree
         env:
           SOURCE_TAG: ${{ inputs.source_tag }}
+          VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           curl -fL "https://github.com/$GITHUB_REPOSITORY/releases/download/$SOURCE_TAG/Orfeusz.Gateway_Source_v$SOURCE_TAG.zip" -o source.zip
@@ -90,6 +91,27 @@ jobs:
           python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
           cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a1.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a2.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a3.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a4.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
           python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
+          # Keep the app's visible header and Android package metadata in sync
+          # with the release version selected in this workflow.
+          python3 - "$PROJECT_DIR" "$VERSION" <<'PY'
+          from pathlib import Path
+          import re, sys
+          root = Path(sys.argv[1])
+          version = sys.argv[2]
+          app_version = root / "app/src/main/java/com/videotourzala/zellogateway/AppVersion.java"
+          gradle_file = root / "app/build.gradle"
+          av = app_version.read_text(encoding="utf-8")
+          gradle = gradle_file.read_text(encoding="utf-8")
+          av, n1 = re.subn(r'(VERSION_NAME\\s*=\\s*")[^"]+(")', rf'\\g<1>{version}\\2', av, count=1)
+          av, n2 = re.subn(r'(VERSION_CODE\\s*=\\s*)\\d+', lambda m: m.group(1) + str(int(m.group(0).split("=")[1].strip()) + 1), av, count=1)
+          gradle, n3 = re.subn(r"(versionName\\s+')[^']+(')", rf'\\g<1>{version}\\2', gradle, count=1)
+          gradle, n4 = re.subn(r'(versionCode\\s+)\\d+', lambda m: m.group(1) + str(int(m.group(0).split()[1]) + 1), gradle, count=1)
+          if (n1, n2, n3, n4) != (1, 1, 1, 1):
+              raise SystemExit(f"Version update mismatch: AppVersion name/code={n1}/{n2}, Gradle name/code={n3}/{n4}")
+          app_version.write_text(av, encoding="utf-8")
+          gradle_file.write_text(gradle, encoding="utf-8")
+          print(f"Release version synchronized: {version}")
+          PY
           python3 - "$PROJECT_DIR/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java" <<'PY'
           from pathlib import Path
           import sys
