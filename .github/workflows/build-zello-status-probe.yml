@@ -1,0 +1,38 @@
+name: Zello Status Probe DEBUG APK
+
+on:
+  push:
+    branches:
+      - "feature/zello-status-probe"
+    paths:
+      - "zello-status-probe/**"
+      - ".github/workflows/build-zello-status-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+      - name: Build diagnostic APK
+        working-directory: zello-status-probe
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zello-Status-Probe-debug
+          path: zello-status-probe/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
