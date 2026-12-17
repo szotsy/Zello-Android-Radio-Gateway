@@ -198,20 +198,6 @@ once('''                } else {
                     }
                     if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
                 }''', 'radio RX release confirmation trigger')
-# Key the RF radio only in the actual automatic confirmation playback, never in preview.
-method_start = s.index("    private void playRadioToZelloConfirmation() {")
-method_end = s.index("    private void releaseZelloPttIfNeeded() {", method_start)
-method = s[method_start:method_end]
-old_play = '''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                track.setVolume(1f); track.play();'''
-if method.count(old_play) != 1:
-    raise SystemExit("confirmation playback track anchor: expected exactly one, found " + str(method.count(old_play)))
-method = method.replace(old_play, '''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                playbackPttActive = true;
-                setRtsFromPlayback(true, "Adásvégi visszajelző trilla adása");
-                track.setVolume(1f); track.play();''', 1)
-s = s[:method_start] + method + s[method_end:]
-
 once('    private void releaseZelloPttIfNeeded() {',
 '''    private void playRadioToZelloConfirmation() {
         if (!radioToZelloConfirmEnabled || !isUartModeActive() || papagajModeActive
@@ -233,6 +219,8 @@ once('    private void releaseZelloPttIfNeeded() {',
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
                 if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+                playbackPttActive = true;
+                setRtsFromPlayback(true, "Adásvégi visszajelző trilla adása");
                 track.setVolume(1f); track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
             } catch (Exception e) { logDiagnostic("RÁDIÓ→ZELLO", "Visszajelző hang lejátszási hiba: " + e.getMessage()); }
