@@ -181,6 +181,8 @@ once('''    private void showRogerDialog() {''',
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
                 if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+                playbackPttActive = true;
+                setRtsFromPlayback(true, "Rádiós vétel vége – visszajelző trilla adása");
                 track.setVolume(1f); track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
             } catch (Exception e) { logDiagnostic("RÁDIÓ→ZELLO", "Előhallgatási hiba: " + e.getMessage()); }
@@ -193,9 +195,21 @@ once('''    private void showRogerDialog() {''',
 
     private void showRogerDialog() {''', 'confirmation button dialog and tone preview')
 
-once('            sendBroadcast(new Intent(action));\n            zelloPttDown = down;',
-'''            sendBroadcast(new Intent(action));
-            zelloPttDown = down;''', 'Zello PTT state transition')
+once('''                } else {
+                    if (zelloPttDown) sendZelloPtt(false);
+                    // Echo announces its incoming message before audio playback starts.
+                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
+                }''',
+'''                } else {
+                    if (zelloPttDown) sendZelloPtt(false);
+                    // The handheld radio finished transmitting into the gateway.
+                    // Key the gateway radio and send the selected confirmation trill back over RF.
+                    if (radioToZelloConfirmEnabled && !papagajModeActive && !papagajDtmfLearning
+                            && !isVoxHoldEnabled() && !scheduledStandbyActive) {
+                        handler.postDelayed(this::playRadioToZelloConfirmation, 180L);
+                    }
+                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
+                }''', 'radio RX release confirmation trigger')
 once('    private void releaseZelloPttIfNeeded() {',
 '''    private void playRadioToZelloConfirmation() {
         if (!radioToZelloConfirmEnabled || !isUartModeActive() || papagajModeActive
@@ -224,6 +238,8 @@ once('    private void releaseZelloPttIfNeeded() {',
                 if (track != null) { try { track.stop(); } catch (Exception ignored) {} try { track.release(); } catch (Exception ignored) {} }
                 handler.post(() -> {
                     rogerTonePlaying = false;
+                    playbackPttActive = false;
+                    setRtsFromPlayback(false, "Adásvégi visszajelző trilla befejeződött");
                     if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
                 });
             }
