@@ -50,7 +50,7 @@ jobs:
           SOURCE_COMMIT="$(printf '%s' "$RUN" | jq -r '.head_sha')"
           SOURCE_BRANCH="$(printf '%s' "$RUN" | jq -r '.head_branch')"
           ARTIFACTS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID/artifacts")"
-          ARTIFACT="$(printf '%s' "$ARTIFACTS" | jq -cer '[.artifacts[] | select(.name == ("Orfeusz-Gateway-debug-" + "'"'${SOURCE_COMMIT}'"'" ) and .expired == false)] | if length == 1 then .[0] else error("Expected exactly one unexpired DEBUG APK artifact") end')"
+          ARTIFACT="$(printf '%s' "$ARTIFACTS" | jq -cer --arg commit "$SOURCE_COMMIT" '[.artifacts[] | select(.name == ("Orfeusz-Gateway-debug-" + $commit) and .expired == false)] | if length == 1 then .[0] else error("Expected exactly one unexpired DEBUG APK artifact") end')"
           ARTIFACT_DIGEST="$(printf '%s' "$ARTIFACT" | jq -r '.digest')"
           [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Invalid artifact digest"; exit 1; }
           echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
