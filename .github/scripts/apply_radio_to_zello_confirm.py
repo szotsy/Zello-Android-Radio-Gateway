@@ -482,3 +482,29 @@ p.write_text(s, encoding="utf-8")
 print("Compact side-by-side Roger and independent radio-to-Zello confirmation controls installed.")
 
 # Trigger DEBUG workflow for the confirmation-button visibility fix.
+
+
+# Use a dedicated monochrome walkie-talkie status-bar icon instead of Android's Bluetooth icon.
+res = Path(sys.argv[1]) / "app/src/main/res/drawable/ic_stat_walkie_talkie.xml"
+res.parent.mkdir(parents=True, exist_ok=True)
+res.write_text("""<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8,1h2v4h4V3h2v2h1c1.1,0 2,0.9 2,2v13c0,1.1 -0.9,2 -2,2H7c-1.1,0 -2,-0.9 -2,-2V7c0,-1.1 0.9,-2 2,-2h1V1zM7,7v13h10V7H7zM9,9h6v1.5H9zM9,12h6v1.5H9zM9,15h3v1.5H9zM14.5,16.5a1,1 0,1 0,0 -2a1,1 0,0 0,0 2z" />
+</vector>
+""", encoding="utf-8")
+
+for service_name in ("GatewayKeepAliveService.java", "RemoteAccessService.java"):
+    service = Path(sys.argv[1]) / "app/src/main/java/com/videotourzala/zellogateway" / service_name
+    source = service.read_text(encoding="utf-8")
+    old = "android.R.drawable.stat_sys_data_bluetooth"
+    count = source.count(old)
+    if count != 1:
+        raise SystemExit(f"{service_name}: expected exactly one Bluetooth notification icon, found {count}")
+    service.write_text(source.replace(old, "R.drawable.ic_stat_walkie_talkie", 1), encoding="utf-8")
+
+print("Walkie-talkie notification icon installed for gateway and remote-service notifications.")
