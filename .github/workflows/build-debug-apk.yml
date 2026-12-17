@@ -48,7 +48,7 @@ jobs:
       - name: Apply Remote Roger preview and scheduled standby
         run: |
           set -euo pipefail
-          base64 -d "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.py.gz.b64" | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
+          cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
           python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
 
       - name: Set up Java
