@@ -135,3 +135,5 @@ method_code = r'''    private void showGatewayScheduleDialog() {
 source = source.replace(method_anchor, method_code + method_anchor, 1)
 path.write_text(source, encoding="utf-8")
 print("Local black/orange scheduled-standby settings menu installed.")
+
+# UI patch wired into the DEBUG build workflow.
