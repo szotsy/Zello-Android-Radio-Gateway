@@ -141,6 +141,39 @@ jobs:
           test -s "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
+      - name: Configure release APK signing
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
+          python3 - app/build.gradle <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          source = path.read_text(encoding="utf-8")
+          if "signingConfigs {" in source and "signingConfig signingConfigs.release" in source:
+              raise SystemExit("Release signing is already configured; refusing to duplicate it.")
+          marker = "android {"
+          if source.count(marker) != 1:
+              raise SystemExit("Expected exactly one android block in app/build.gradle.")
+          signing = """android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          """
+          source = source.replace(marker, signing, 1)
+          path.write_text(source, encoding="utf-8")
+          PY
+
       - name: Build signed release APK from approved source
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
@@ -149,6 +182,7 @@ jobs:
           ./gradlew --no-daemon clean assembleRelease
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$SOURCE_APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$SOURCE_APK"
           APK="Orfeusz.Gateway_v$VERSION.apk"
           cp "$SOURCE_APK" "$GITHUB_WORKSPACE/$APK"
           echo "APK=$APK" >> "$GITHUB_ENV"
