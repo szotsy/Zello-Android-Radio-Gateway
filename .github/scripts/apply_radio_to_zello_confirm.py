@@ -11,20 +11,6 @@ def once(old, new, label):
         raise SystemExit(f"{label}: expected exactly one anchor, found {n}")
     s = s.replace(old, new, 1)
 
-once('''                receiveDetected = nextReceive;''',
-'''                boolean wasReceiving = receiveDetected;
-                receiveDetected = nextReceive;''', 'capture previous CTS RX state')
-
-once('''                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");''',
-'''                    // Only a real radio RX active-to-idle edge triggers the RF confirmation.
-                    if (wasReceiving && !nextReceive && radioToZelloConfirmEnabled && isUartModeActive()
-                            && !papagajModeActive && !papagajDtmfLearning
-                            && !isVoxHoldEnabled() && !scheduledStandbyActive) {
-                        handler.postDelayed(this::playRadioToZelloConfirmation, 180L);
-                    }
-                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");''',
-'radio RX release confirmation trigger')
-
 once('    private LinearLayout rogerCardView;\n',
 '''    private LinearLayout rogerCardView;
     private LinearLayout radioToZelloConfirmCardView;
@@ -212,19 +198,19 @@ once('''                } else {
                     }
                     if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
                 }''', 'radio RX release confirmation trigger')
-once('''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                track.setVolume(1f); track.play();''',
-'''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+# Key the RF radio only in the actual automatic confirmation playback, never in preview.
+method_start = s.index("    private void playRadioToZelloConfirmation() {")
+method_end = s.index("    private void releaseZelloPttIfNeeded() {", method_start)
+method = s[method_start:method_end]
+old_play = '''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+                track.setVolume(1f); track.play();'''
+if method.count(old_play) != 1:
+    raise SystemExit("confirmation playback track anchor: expected exactly one, found " + str(method.count(old_play)))
+method = method.replace(old_play, '''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
                 playbackPttActive = true;
                 setRtsFromPlayback(true, "Adásvégi visszajelző trilla adása");
-                track.setVolume(1f); track.play();''', 'assert PTT for actual confirmation')
-
-once('''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                playbackPttActive = true;
-                setRtsFromPlayback(true, "Rádiós vétel vége – visszajelző trilla adása");
-                track.setVolume(1f); track.play();''',
-'''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                track.setVolume(1f); track.play();''', 'keep preview from keying radio')
+                track.setVolume(1f); track.play();''', 1)
+s = s[:method_start] + method + s[method_end:]
 
 once('    private void releaseZelloPttIfNeeded() {',
 '''    private void playRadioToZelloConfirmation() {
