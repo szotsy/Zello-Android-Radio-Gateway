@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'hu.videotourzala.zellostatusprobe'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'hu.videotourzala.zellostatusprobe'
+        minSdk 23
+        targetSdk 28
+        versionCode 1
+        versionName '0.1-test'
+    }
+}
