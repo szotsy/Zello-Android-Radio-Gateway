@@ -1,10 +1,11 @@
-# Zello Status Probe 0.1
+# Zello Status Probe 0.2
 
-Különálló, csak diagnosztikai Android tesztalkalmazás a Zello Friends & Family képernyőjének vizsgálatához.
+Engedélymentes, különálló Android tesztalkalmazás a Zello Friends & Family státuszváltási folyamatának kézi dokumentálásához.
 
-- Nem használ Zello SDK-t.
-- Nem kattint és nem változtat státuszt.
-- A Zello hozzáférhetőségi nézetéből kiolvassa a látható szövegeket, leírásokat és View ID-kat.
-- A napló az alkalmazáson belül másolható.
+- Nem kér Accessibility vagy más különleges engedélyt.
+- Nem olvassa a Zello képernyőjét.
+- Nem kattint a Zello-ban és nem változtat státuszt.
+- Megnyitja a Zello-t, majd időbélyeggel naplózza a felhasználó által kézzel rögzített Busy / Available állapotot.
+- A napló másolható és elküldhető.
 
-A napló alapján készíthető el biztonságosan a következő lépés: a státuszváltás automatizálása. A Zello státuszváltásához szükséges Accessibility engedélyt a felhasználó maga kapcsolja be.
+A Play Protect által kifogásolt képernyő-hozzáférést teljesen eltávolítottuk. A tényleges automatikus státuszváltás vizsgálatához külön, kifejezett hozzáférhetőségi engedélyt igénylő prototípus szükséges lehet.
