@@ -356,14 +356,8 @@ once('''        super.onActivityResult(requestCode, resultCode, data);
                             || header[10] != 'V' || header[11] != 'E') {
                         throw new java.io.IOException("Csak valódi WAV fájl választható.");
                     }
-                    int channels = (header[22] & 255) | ((header[23] & 255) << 8);
-                    int rate = (header[24] & 255) | ((header[25] & 255) << 8)
-                            | ((header[26] & 255) << 16) | ((header[27] & 255) << 24);
-                    int bits = (header[34] & 255) | ((header[35] & 255) << 8);
-                    int encoding = (header[20] & 255) | ((header[21] & 255) << 8);
-                    if (encoding != 1 || channels != 1 || rate != ROGER_SAMPLE_RATE || bits != 16) {
-                        throw new java.io.IOException("A WAV formátuma nem támogatott. Mono, 16 bites, 44,1 kHz PCM WAV szükséges.");
-                    }
+                    byte[] wavBytes = java.nio.file.Files.readAllBytes(temp.toPath());
+                    decodeWavToRogerPcm(wavBytes);
                 }
                 if (!temp.renameTo(target)) {
                     try (java.io.InputStream copy = new java.io.FileInputStream(temp);
@@ -386,18 +380,84 @@ once('''        super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_EXPORT_LOG_ZIP''', 'import WAV result handler')
 
 # Make loadRogerPcm read the private imported WAV when the custom option is selected.
+
+# Decode RIFF/WAVE PCM and IEEE float into mono 44.1 kHz PCM16 for AudioTrack.
+helper = r"""
+    private short[] decodeWavToRogerPcm(byte[] wav) throws java.io.IOException {
+        if (wav == null || wav.length < 44 || wav[0]!='R' || wav[1]!='I' || wav[2]!='F' || wav[3]!='F'
+                || wav[8]!='W' || wav[9]!='A' || wav[10]!='V' || wav[11]!='E')
+            throw new java.io.IOException("A fájl nem érvényes RIFF/WAVE hang.");
+        int format=-1, channels=0, rate=0, bits=0, align=0, data=-1, length=0;
+        for(int p=12;p+8<=wav.length;) {
+            String id=new String(wav,p,4,java.nio.charset.StandardCharsets.US_ASCII);
+            long n=((long)wav[p+4]&255)|(((long)wav[p+5]&255)<<8)|(((long)wav[p+6]&255)<<16)|(((long)wav[p+7]&255)<<24);
+            if(n>wav.length || p+8L+n>wav.length) throw new java.io.IOException("Sérült WAV chunk.");
+            int size=(int)n,q=p+8;
+            if("fmt ".equals(id)) {
+                if(size<16) throw new java.io.IOException("Hiányos WAV fejléc.");
+                format=(wav[q]&255)|((wav[q+1]&255)<<8);
+                channels=(wav[q+2]&255)|((wav[q+3]&255)<<8);
+                rate=(wav[q+4]&255)|((wav[q+5]&255)<<8)|((wav[q+6]&255)<<16)|(wav[q+7]<<24);
+                align=(wav[q+12]&255)|((wav[q+13]&255)<<8);
+                bits=(wav[q+14]&255)|((wav[q+15]&255)<<8);
+                if(format==0xfffe && size>=40) format=(wav[q+24]&255)|((wav[q+25]&255)<<8);
+            } else if("data".equals(id)&&data<0) {data=q;length=size;}
+            p=q+size+(size&1);
+        }
+        if(data<0||length<=0||channels<1||channels>8||rate<1||rate>384000||align<1)
+            throw new java.io.IOException("A WAV nem tartalmaz használható hangadatot.");
+        if(!((format==1&&(bits==8||bits==16||bits==24||bits==32))||(format==3&&bits==32)))
+            throw new java.io.IOException("A WAV tömörített vagy nem támogatott formátumú.");
+        int bytes=bits/8;
+        if(align<channels*bytes||length%align!=0) throw new java.io.IOException("Sérült WAV hangadat.");
+        int frames=length/align;
+        if(frames<1) throw new java.io.IOException("Üres WAV fájl.");
+        double[] mono=new double[frames];
+        for(int i=0;i<frames;i++) {
+            double sum=0; int base=data+i*align;
+            for(int c=0;c<channels;c++) {
+                int x=base+c*bytes; double v;
+                if(format==3) {
+                    int raw=(wav[x]&255)|((wav[x+1]&255)<<8)|((wav[x+2]&255)<<16)|(wav[x+3]<<24);
+                    v=Float.intBitsToFloat(raw); if(Double.isNaN(v)||Double.isInfinite(v)) v=0;
+                } else if(bits==8) v=((wav[x]&255)-128)/128.0;
+                else if(bits==16) v=(short)((wav[x]&255)|(wav[x+1]<<8))/32768.0;
+                else if(bits==24) {int raw=(wav[x]&255)|((wav[x+1]&255)<<8)|(wav[x+2]<<16); if((raw&0x800000)!=0)raw|=0xff000000; v=raw/8388608.0;}
+                else {int raw=(wav[x]&255)|((wav[x+1]&255)<<8)|((wav[x+2]&255)<<16)|(wav[x+3]<<24); v=raw/2147483648.0;}
+                sum+=Math.max(-1,Math.min(1,v));
+            }
+            mono[i]=sum/channels;
+        }
+        long count=Math.max(1,Math.round((double)frames*ROGER_SAMPLE_RATE/rate));
+        if(count>Integer.MAX_VALUE/2) throw new java.io.IOException("A WAV túl hosszú.");
+        short[] out=new short[(int)count];
+        for(int i=0;i<out.length;i++) {
+            double pos=(double)i*rate/ROGER_SAMPLE_RATE;
+            int a=Math.min(frames-1,(int)pos),b=Math.min(frames-1,a+1);
+            double v=mono[a]+(mono[b]-mono[a])*(pos-a);
+            out[i]=(short)Math.max(-32768,Math.min(32767,Math.round(v*32767)));
+        }
+        return out;
+    }
+"""
+
 start = s.find('    private short[] loadRogerPcm(int toneIndex) throws java.io.IOException {')
 end = s.find('    private void playRogerToneThenRelease() {', start)
 if start < 0 or end < 0: raise SystemExit("Roger PCM method anchors not found")
 method = s[start:end]
 method = method.replace('''        String file = files[Math.max(0, Math.min(files.length - 1, toneIndex))];
         try (java.io.InputStream input = getAssets().open(file);''',
-'''        boolean custom = toneIndex == 5;
-        String file = custom ? CUSTOM_ROGER_FILE : files[Math.max(0, Math.min(files.length - 1, toneIndex))];
-        java.io.InputStream source = custom
-                ? new java.io.FileInputStream(new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE))
-                : getAssets().open(file);
-        try (java.io.InputStream input = source;''')
+'''        if (toneIndex == 5) {
+            java.io.File custom = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
+            try (java.io.InputStream in = new java.io.FileInputStream(custom);
+                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] b = new byte[8192]; int n;
+                while ((n = in.read(b)) != -1) out.write(b, 0, n);
+                return decodeWavToRogerPcm(out.toByteArray());
+            }
+        }
+        String file = files[Math.max(0, Math.min(files.length - 1, toneIndex))];
+        try (java.io.InputStream input = getAssets().open(file);''')
 if method == s[start:end]: raise SystemExit("Could not adapt Roger WAV loader")
 s = s[:start] + method + s[end:]
 
