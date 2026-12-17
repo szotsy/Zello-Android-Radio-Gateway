@@ -181,20 +181,14 @@ once('''    private void showRogerDialog() {''',
 
     private void showRogerDialog() {''', 'confirmation button dialog and tone preview')
 
-once('''        try {
+once('            sendBroadcast(new Intent(action));\n            zelloPttDown = down;',
+'''            boolean wasDown = zelloPttDown;
             sendBroadcast(new Intent(action));
             zelloPttDown = down;
-            markRadioTxActivity(down ? "CTS által indított Zello PTT kezdete" : "CTS által indított Zello PTT vége");''',
-'''        try {
-            boolean wasDown = zelloPttDown;
-            sendBroadcast(new Intent(action));
-            zelloPttDown = down;
-            markRadioTxActivity(down ? "CTS által indított Zello PTT kezdete" : "CTS által indított Zello PTT vége");
             if (!down && wasDown && radioToZelloConfirmEnabled && isUartModeActive()
                     && !papagajModeActive && !scheduledStandbyActive) {
                 handler.postDelayed(this::playRadioToZelloConfirmation, 120L);
             }''', 'Zello PTT release transition')
-
 once('    private void releaseZelloPttIfNeeded() {',
 '''    private void playRadioToZelloConfirmation() {
         if (!radioToZelloConfirmEnabled || !isUartModeActive() || papagajModeActive
