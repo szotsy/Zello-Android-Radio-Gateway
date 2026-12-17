@@ -212,6 +212,13 @@ once('''                } else {
                     }
                     if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
                 }''', 'radio RX release confirmation trigger')
+once('''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+                track.setVolume(1f); track.play();''',
+'''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+                playbackPttActive = true;
+                setRtsFromPlayback(true, "Adásvégi visszajelző trilla adása");
+                track.setVolume(1f); track.play();''', 'assert PTT for actual confirmation')
+
 once('    private void releaseZelloPttIfNeeded() {',
 '''    private void playRadioToZelloConfirmation() {
         if (!radioToZelloConfirmEnabled || !isUartModeActive() || papagajModeActive
