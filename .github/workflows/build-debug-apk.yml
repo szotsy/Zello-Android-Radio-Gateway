@@ -39,11 +39,23 @@ jobs:
           git -C "$PROJECT_DIR" apply --recount --verbose "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
           echo "TTS diagnostics patch applied successfully."
 
+      - name: Apply Roger fix patch
+        run: |
+          set -euo pipefail
+          git -C "$PROJECT_DIR" apply --recount --verbose "$GITHUB_WORKSPACE/.github/patches/roger-fix-1.11.4.patch"
+          echo "Roger fix patch applied successfully."
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Restore Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-read-only: false
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
