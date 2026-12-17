@@ -11,11 +11,15 @@ def once(old, new, label):
         raise SystemExit(f"{label}: expected exactly one anchor, found {n}")
     s = s.replace(old, new, 1)
 
+once('''                receiveDetected = nextReceive;''',
+'''                boolean wasReceiving = receiveDetected;
+                receiveDetected = nextReceive;''', 'capture previous CTS RX state')
+
 once('''                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");''',
-'''                    // CTS returned to standby: the handheld radio released PTT.
-                    // Send the selected confirmation trill from the gateway radio.
-                    if (radioToZelloConfirmEnabled && isUartModeActive() && !papagajModeActive
-                            && !papagajDtmfLearning && !isVoxHoldEnabled() && !scheduledStandbyActive) {
+'''                    // Only a real radio RX active-to-idle edge triggers the RF confirmation.
+                    if (wasReceiving && !nextReceive && radioToZelloConfirmEnabled && isUartModeActive()
+                            && !papagajModeActive && !papagajDtmfLearning
+                            && !isVoxHoldEnabled() && !scheduledStandbyActive) {
                         handler.postDelayed(this::playRadioToZelloConfirmation, 180L);
                     }
                     if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");''',
