@@ -229,8 +229,20 @@ once('    private void releaseZelloPttIfNeeded() {',
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
                 if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                playbackPttActive = true;
-                setRtsFromPlayback(true, "Adásvégi visszajelző trilla adása");
+                // RTS control also updates Android views/log widgets, so it must run on the UI thread.
+                // Wait for that transition before starting the RF confirmation audio.
+                final java.util.concurrent.CountDownLatch rtsReady = new java.util.concurrent.CountDownLatch(1);
+                handler.post(() -> {
+                    try {
+                        playbackPttActive = true;
+                        setRtsFromPlayback(true, "Adásvégi visszajelző trilla adása");
+                    } finally {
+                        rtsReady.countDown();
+                    }
+                });
+                if (!rtsReady.await(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("RTS UI-thread transition timed out");
+                }
                 track.setVolume(1f); track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
             } catch (Exception e) { logDiagnostic("RÁDIÓ→ZELLO", "Visszajelző hang lejátszási hiba: " + e.getMessage()); }
