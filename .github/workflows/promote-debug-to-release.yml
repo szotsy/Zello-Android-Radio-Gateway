@@ -84,6 +84,10 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           git -C "$PROJECT_DIR" apply --recount "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
           git -C "$PROJECT_DIR" apply --recount "$GITHUB_WORKSPACE/.github/patches/roger-fix-1.11.4.patch"
+          # The approved DEBUG commit contains this feature patch; apply it to the
+          # same 1.11.4 source archive when recreating the release source tree.
+          test -f "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
           cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a1.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a2.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a3.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a4.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
           python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
           python3 - "$PROJECT_DIR/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java" <<'PY'
