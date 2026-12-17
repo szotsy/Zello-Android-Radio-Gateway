@@ -219,6 +219,13 @@ once('''                if (playbackMonitor != null) playbackMonitor.setIgnoredA
                 setRtsFromPlayback(true, "Adásvégi visszajelző trilla adása");
                 track.setVolume(1f); track.play();''', 'assert PTT for actual confirmation')
 
+once('''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+                playbackPttActive = true;
+                setRtsFromPlayback(true, "Rádiós vétel vége – visszajelző trilla adása");
+                track.setVolume(1f); track.play();''',
+'''                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
+                track.setVolume(1f); track.play();''', 'keep preview from keying radio')
+
 once('    private void releaseZelloPttIfNeeded() {',
 '''    private void playRadioToZelloConfirmation() {
         if (!radioToZelloConfirmEnabled || !isUartModeActive() || papagajModeActive
