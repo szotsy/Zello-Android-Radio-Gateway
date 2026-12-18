@@ -89,8 +89,7 @@ jobs:
           # same 1.11.4 source archive when recreating the release source tree.
           test -f "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py"
           python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
-          cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a1.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a2.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a3.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a4.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
-          python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
+          # Remote Roger confirmation and schedule controls are already applied by apply_radio_to_zello_confirm.py.
           # Keep the app's visible header and Android package metadata in sync
           # with the release version selected in this workflow.
           python3 - "$PROJECT_DIR" "$VERSION" <<'PY'
