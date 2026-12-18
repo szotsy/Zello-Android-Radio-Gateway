@@ -57,7 +57,7 @@ jobs:
           echo "SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
           echo "DEBUG_ARTIFACT_DIGEST=$ARTIFACT_DIGEST" >> "$GITHUB_ENV"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
+          echo "TAG=$VERSION" >> "$GITHUB_ENV"
           echo "Approved DEBUG run #$DEBUG_RUN_ID, commit $SOURCE_COMMIT"
 
       - name: Checkout exact approved workflow commit
@@ -154,19 +154,6 @@ jobs:
           app_version.write_text(av, encoding="utf-8")
           gradle_file.write_text(gradle, encoding="utf-8")
           print(f"Release version synchronized: {version}")
-          PY
-          python3 - "$PROJECT_DIR/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java" <<'PY'
-          from pathlib import Path
-          import sys
-          path = Path(sys.argv[1])
-          source = path.read_text(encoding="utf-8")
-          source = source.replace(
-              "    private void maybeRunHostPing() {\n        if (scheduledStandbyActive) return;\n",
-              "    private void maybeRunHostPing() {\n", 1)
-          source = source.replace(
-              "        if (hourlyAnnouncementEnabled || weatherAnnouncementEnabled || gatewayShuttingDown",
-              "        if ((!scheduledStandbyActive && (hourlyAnnouncementEnabled || weatherAnnouncementEnabled)) || gatewayShuttingDown", 1)
-          path.write_text(source, encoding="utf-8")
           PY
 
       - name: Set up Java and Android SDK
