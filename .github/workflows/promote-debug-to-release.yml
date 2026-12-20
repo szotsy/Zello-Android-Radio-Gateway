@@ -122,6 +122,10 @@ jobs:
               "PREF_GATEWAY_SCHEDULE_END",
               "showGatewayScheduleDialog()",
               "playRadioToZelloConfirmation()",
+              "IDŐZÍTETT ÜZEMSZÜNET",
+              "showGatewayScheduleDialog(); });",
+              "papagaj_vox_sensitivity_v2_migrated",
+              "1500 - (level - 1) * 161",
           ]
           required_remote = [
               "remoteScheduleEnabled",
