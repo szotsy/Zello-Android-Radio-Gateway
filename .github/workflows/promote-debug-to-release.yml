@@ -107,6 +107,7 @@ jobs:
           path.write_text(source, encoding="utf-8")
           PY
           python3 "$GITHUB_WORKSPACE/.github/scripts/apply_local_schedule_ui.py" "$PROJECT_DIR"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_standby_menu_vox_sensitivity.py" "$PROJECT_DIR"
           python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
           python3 - "$PROJECT_DIR" <<'PY'
           from pathlib import Path
