@@ -80,6 +80,29 @@ jobs:
           python3 "$GITHUB_WORKSPACE/.github/scripts/apply_local_schedule_ui.py" "$PROJECT_DIR"
           python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
 
+      - name: Inspect Papagaj VOX sensitivity source
+        run: |
+          python3 - "$PROJECT_DIR" <<'PY'
+          from pathlib import Path
+          import re, sys
+          root = Path(sys.argv[1])
+          patterns = re.compile(r'vox|érzékeny|sensitivity|threshold|küszöb', re.I)
+          print("===== VOX SOURCE INSPECTION =====")
+          for path in root.rglob("*.java"):
+              try: lines = path.read_text(encoding="utf-8").splitlines()
+              except Exception: continue
+              hits = [i for i, line in enumerate(lines) if patterns.search(line)]
+              if hits:
+                  print(f"--- {path.relative_to(root)} ---")
+                  shown = set()
+                  for i in hits:
+                      for j in range(max(0, i-2), min(len(lines), i+3)):
+                          if j not in shown:
+                              print(f"{j+1}: {lines[j][:240]}")
+                              shown.add(j)
+          print("===== END VOX SOURCE INSPECTION =====")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
