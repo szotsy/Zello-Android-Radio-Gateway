@@ -149,6 +149,17 @@
             <li><strong>Zello VOX mode:</strong> available in the 1.11.4 stable release without a USB–UART adapter, using a suitable audio cable. Radio PTT is triggered by the 10 kHz pilot tone.</li>
           </ul>
           <p class="note">Zello VOX mode is included in the 1.11.4 stable release. To use it, configure the VOX Starter sound separately in Zello notification settings.</p>
+          <h3>Radio connection and passive VOX cable</h3>
+          <p>Using Orfeusz requires a <strong>suitable passive VOX cable</strong> between the radio and the Android device. Correct wiring is essential for reliable transmission and reception.</p>
+          <p><strong>Recommended schematic:</strong> the circuit from John Boiles' <a href="https://github.com/johnboiles/BaofengUV5R-TRRS">BaofengUV5R-TRRS</a> project. This design is suitable for building the passive VOX cable used with the Orfeusz project.</p>
+          <figure>
+            <a href="https://github.com/szotsy/Orfeusz-Radio-Chat/blob/main/docs/schem.png" target="_blank" rel="noopener">
+              <img src="https://raw.githubusercontent.com/szotsy/Orfeusz-Radio-Chat/main/docs/schem.png" alt="John Boiles Baofeng UV-5R TRRS passive VOX adapter schematic" loading="lazy" style="display:block;width:min(100%,560px);height:auto;margin:1.2rem auto;border-radius:12px;background:#fff;padding:12px">
+            </a>
+            <figcaption style="text-align:center">Passive VOX cable schematic · Source: John Boiles / BaofengUV5R-TRRS</figcaption>
+          </figure>
+          <p class="note">The diagram shows Baofeng 3.5 mm microphone and 2.5 mm speaker connections, plus a 3.5 mm TRRS audio jack. For other radios or phones, verify connector pinout and audio-adapter compatibility.</p>
+          <p class="note"><strong>Important:</strong> the Baofeng K1 cable is not suitable for this VOX connection. Use a correctly wired passive cable based on the schematic above.</p>
           <p>Depending on the radio, the microphone, speaker and PTT connections must be wired correctly. Check adapter models in the <a href="./usb-uart-compatibility-en.html">USB–UART compatibility list</a>. The <a href="./wiring-en.html">wiring guide</a> explains the connections.</p>
         </section>
         <section class="gallery">
