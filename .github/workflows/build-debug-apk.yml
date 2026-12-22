@@ -6,11 +6,6 @@ on:
       - "develop/**"
       - "feature/**"
   workflow_dispatch:
-    inputs:
-      source_tag:
-        description: "Source release tag"
-        required: true
-        default: "1.11.4"
 
 permissions:
   contents: read
@@ -19,106 +14,17 @@ jobs:
   build-debug:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout workflow and patches
+      - name: Checkout workflow
         uses: actions/checkout@v4
 
-      - name: Download Android source archive
-        env:
-          SOURCE_TAG: ${{ github.event.inputs.source_tag || '1.11.4' }}
-        run: |
-          set -euo pipefail
-          curl -fL "https://github.com/${GITHUB_REPOSITORY}/releases/download/${SOURCE_TAG}/Orfeusz.Gateway_Source_v${SOURCE_TAG}.zip" -o source.zip
-          unzip -q source.zip -d source
-          ROOT="$(find source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          test -n "$ROOT"
-          echo "PROJECT_DIR=$ROOT" >> "$GITHUB_ENV"
-
-      - name: Apply TTS diagnostics patch
-        run: |
-          set -euo pipefail
-          git -C "$PROJECT_DIR" apply --recount --verbose "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
-          echo "TTS diagnostics patch applied successfully."
-
-      - name: Apply Roger fix patch
-        run: |
-          set -euo pipefail
-          git -C "$PROJECT_DIR" apply --recount --verbose "$GITHUB_WORKSPACE/.github/patches/roger-fix-1.11.4.patch"
-          echo "Roger fix patch applied successfully."
-
-      - name: Apply Remote Roger preview and scheduled standby
-        run: |
-          set -euo pipefail
-          cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a1.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a2.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a3.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a4.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
-          python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
-          python3 - "$RUNNER_TEMP/apply_remote_schedule.py" <<'PY'
-          from pathlib import Path
-          import re, sys
-          s=Path(sys.argv[1]).read_text()
-          print("===== SCHEDULE PATCH INSPECTION =====")
-          for i,line in enumerate(s.splitlines(),1):
-              if re.search(r"schedule|standby|scheduled", line, re.I): print(f"{i}: {line[:500]}")
-          print("===== END SCHEDULE PATCH INSPECTION =====")
-          PY
-          python3 - "$PROJECT_DIR/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java" <<'PY'
-          from pathlib import Path
-          import sys
-          path = Path(sys.argv[1])
-          source = path.read_text(encoding="utf-8")
-          source = source.replace(
-              "    private void maybeRunHostPing() {\n        if (scheduledStandbyActive) return;\n",
-              "    private void maybeRunHostPing() {\n",
-              1
-          )
-          source = source.replace(
-              "        if (hourlyAnnouncementEnabled || weatherAnnouncementEnabled || gatewayShuttingDown",
-              "        if ((!scheduledStandbyActive && (hourlyAnnouncementEnabled || weatherAnnouncementEnabled)) || gatewayShuttingDown",
-              1
-          )
-          path.write_text(source, encoding="utf-8")
-          print("USB/UART host-ping remains enabled during scheduled standby.")
-          PY
-          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_local_schedule_ui.py" "$PROJECT_DIR"
-          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
-
-      - name: Inspect Papagaj VOX sensitivity source
-        run: |
-          python3 - "$PROJECT_DIR" <<'PY'
-          from pathlib import Path
-          import re, sys
-          root = Path(sys.argv[1])
-          patterns = re.compile(r'vox|érzékeny|sensitivity|threshold|küszöb', re.I)
-          print("===== VOX SOURCE INSPECTION =====")
-          for path in root.rglob("*.java"):
-              try: lines = path.read_text(encoding="utf-8").splitlines()
-              except Exception: continue
-              hits = [i for i, line in enumerate(lines) if patterns.search(line)]
-              if hits:
-                  print(f"--- {path.relative_to(root)} ---")
-                  shown = set()
-                  for i in hits:
-                      for j in range(max(0, i-2), min(len(lines), i+3)):
-                          if j not in shown:
-                              print(f"{j+1}: {lines[j][:240]}")
-                              shown.add(j)
-          print("===== END VOX SOURCE INSPECTION =====")
-          PY
-
-      - name: Archive prepared Android source
-        run: |
-          set -euo pipefail
-          SOURCE_ARCHIVE="$RUNNER_TEMP/Orfeusz-Gateway-prepared-source-${{ github.sha }}.zip"
-          cd "$(dirname "$PROJECT_DIR")"
-          zip -qr "$SOURCE_ARCHIVE" "$(basename "$PROJECT_DIR")" \
-            -x "*/.gradle/*" "*/.git/*" "*/build/*" "*/local.properties"
-          echo "Prepared source archive: $SOURCE_ARCHIVE"
-
-      - name: Upload prepared Android source
-        uses: actions/upload-artifact@v4
+      - name: Checkout prepared Android source
+        uses: actions/checkout@v4
         with:
-          name: Orfeusz-Gateway-prepared-source-${{ github.sha }}
-          path: ${{ runner.temp }}/Orfeusz-Gateway-prepared-source-${{ github.sha }}.zip
-          if-no-files-found: error
-          retention-days: 30
+          ref: android-source
+          path: android-project
+
+      - name: Set Android project directory
+        run: echo "PROJECT_DIR=$GITHUB_WORKSPACE/android-project" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -140,6 +46,7 @@ jobs:
       - name: Build DEBUG APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
+          set -euo pipefail
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug
 
