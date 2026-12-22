@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
             "com.videotourzala.zellogateway.USB_PERMISSION";
     private UsbManager usbManager;
     private VoxHoldToneEngine voxHoldToneEngine;
+    private VirtuMicOutput zelloVoxVirtualMic;
     private CheckBox voxHoldEnabledCheck;
     private SeekBar voxHoldVolumeSeek;
     private TextView voxVolumeLabelView;
@@ -2331,6 +2332,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void applyVoxHoldSetting(boolean enabled) {
         gatewayPrefs.edit().putBoolean("vox_hold_enabled", enabled).apply();
+        if (!papagajModeActive) {
+            if (enabled) startZelloVoxVirtualMic();
+            else stopZelloVoxVirtualMic();
+        }
         if (!papagajModeActive) setZelloVoxForegroundService(enabled);
         if (!enabled && voxHoldToneEngine != null) {
             handler.removeCallbacks(releaseVoxHoldTone);
@@ -2369,6 +2374,29 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         refreshModeDependentUi();
         updateButtons();
+    }
+
+    private void startZelloVoxVirtualMic() {
+        if (Build.VERSION.SDK_INT < 33) {
+            logDiagnostic("VIRTUMIC", "VirtuMic csak Android 13 vagy újabb rendszeren használható; a hagyományos VOX mód marad aktív.");
+            return;
+        }
+        if (zelloVoxVirtualMic != null && zelloVoxVirtualMic.isRunning()) return;
+        try {
+            zelloVoxVirtualMic = new VirtuMicOutput();
+            zelloVoxVirtualMic.start(this);
+            logDiagnostic("VIRTUMIC", "Virtuális mikrofon létrehozva a Zello VOX számára.");
+        } catch (Exception e) {
+            stopZelloVoxVirtualMic();
+            logDiagnostic("VIRTUMIC-HIBA", "Virtuális mikrofon indítása sikertelen: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    private void stopZelloVoxVirtualMic() {
+        if (zelloVoxVirtualMic == null) return;
+        try { zelloVoxVirtualMic.close(); } catch (Exception ignored) { }
+        zelloVoxVirtualMic = null;
+        logDiagnostic("VIRTUMIC", "Virtuális mikrofon leállítva.");
     }
 
     private boolean isVoxHoldEnabled() {
@@ -7971,6 +7999,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     @Override protected void onDestroy() {
+        stopZelloVoxVirtualMic();
         if (papagajAudioEngine != null) stopPapagajMode();
         clearWeatherLocationRequest();
         if (hourlyAnnouncementActive) finishHourlyAnnouncement("Activity újralétrehozása vagy bezárása", false);
