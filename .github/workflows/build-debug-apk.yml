@@ -5,6 +5,7 @@ on:
     branches:
       - "develop/**"
       - "feature/**"
+      - "experiment/vox-virtual-mic"
   workflow_dispatch:
 
 permissions:
@@ -14,17 +15,8 @@ jobs:
   build-debug:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout workflow
+      - name: Checkout selected branch and commit
         uses: actions/checkout@v4
-
-      - name: Checkout prepared Android source
-        uses: actions/checkout@v4
-        with:
-          ref: android-source
-          path: android-project
-
-      - name: Set Android project directory
-        run: echo "PROJECT_DIR=$GITHUB_WORKSPACE/android-project" >> "$GITHUB_ENV"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -44,7 +36,6 @@ jobs:
           packages: platform-tools platforms;android-35 build-tools;35.0.0
 
       - name: Build DEBUG APK
-        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
@@ -54,6 +45,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Orfeusz-Gateway-debug-${{ github.sha }}
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
