@@ -2393,20 +2393,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             zelloVoxAudioCapture = new ZelloVoxAudioCapture();
             zelloVoxAudioCapture.start(this, zelloVoxVirtualMic, new ZelloVoxAudioCapture.Listener() {
                 @Override public void onVoiceStarted() {
-                    handler.post(() -> {
-                        if (isVoxHoldEnabled() && !papagajModeActive) {
-                            sendZelloPtt(true);
-                            logDiagnostic("RÁDIÓ→ZELLO", "Rádióhang érzékelve; Zello PTT bekapcsolva.");
-                        }
-                    });
+                    runZelloVoxPttTransition(true, "Rádióhang érzékelve; PTT DOWN elküldve a PCM első mintája előtt.");
                 }
                 @Override public void onVoiceStopped() {
-                    handler.post(() -> {
-                        if (isVoxHoldEnabled() && !papagajModeActive) {
-                            sendZelloPtt(false);
-                            logDiagnostic("RÁDIÓ→ZELLO", "Rádióhang vége; Zello PTT felengedve.");
-                        }
-                    });
+                    runZelloVoxPttTransition(false, "A rádióhang pufferének kiírása befejeződött; PTT UP elküldve.");
                 }
                 @Override public void onError(String message) {
                     handler.post(() -> logDiagnostic("RÁDIÓ→ZELLO-HIBA", message));
@@ -2416,6 +2406,35 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         } catch (Exception e) {
             stopZelloVoxVirtualMic();
             logDiagnostic("VIRTUMIC-HIBA", "Hangútvonal indítása sikertelen: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+    }
+
+    /**
+     * Executes the Zello PTT broadcast on the UI thread and waits for it to
+     * complete. The capture thread must not inject the first PCM sample until
+     * PTT DOWN has actually been sent.
+     */
+    private void runZelloVoxPttTransition(boolean down, String message) {
+        if (!isVoxHoldEnabled() || papagajModeActive) return;
+        java.util.concurrent.CountDownLatch completed = new java.util.concurrent.CountDownLatch(1);
+        handler.post(() -> {
+            try {
+                if (isVoxHoldEnabled() && !papagajModeActive) {
+                    sendZelloPtt(down);
+                    logDiagnostic("RÁDIÓ→ZELLO", message);
+                }
+            } finally {
+                completed.countDown();
+            }
+        });
+        try {
+            if (!completed.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
+                logDiagnostic("RÁDIÓ→ZELLO-HIBA", "A Zello PTT parancs nem futott le 2 másodpercen belül; a hangútvonal biztonsági okból megszakad.");
+                if (zelloVoxAudioCapture != null) zelloVoxAudioCapture.stop();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            logDiagnostic("RÁDIÓ→ZELLO-HIBA", "A PTT-váltás várakozása megszakadt.");
         }
     }
 
