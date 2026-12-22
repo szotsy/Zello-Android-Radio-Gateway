@@ -1,98 +1,120 @@
 package com.videotourzala.zellogateway;
 
+import android.content.ComponentName;
 import android.content.Context;
-import android.media.AudioAttributes;
-import android.media.AudioFormat;
+import android.content.ServiceConnection;
 import android.media.AudioTrack;
-import android.media.MediaRecorder;
 import android.os.Build;
+import android.os.IBinder;
+import android.os.RemoteException;
+import android.content.pm.PackageManager;
 
-import com.indidevs.virtumic.core.AudioMission;
-import com.indidevs.virtumic.core.VMicEngine;
-import com.indidevs.virtumic.core.VMicEngineKt;
-import com.indidevs.virtumic.core.VMicHandle;
+import rikka.shizuku.Shizuku;
 
-import java.util.Collections;
-
-/**
- * Owns the VirtuMic virtual microphone used only by the Zello VOX path.
- * PCM is supplied by the gateway through writePcm(); this class does not
- * open a physical microphone and does not affect PapagajAudioEngine.
- */
+/** Client-side Binder bridge to the privileged Shizuku VirtuMic UserService. */
 public final class VirtuMicOutput implements AutoCloseable {
+    public interface Callback { void onReady(); void onError(String message); }
     public static final int SAMPLE_RATE = 48000;
-
-    private VMicHandle handle;
-    private AudioTrack injectionTrack;
+    private static final int REQUEST_SHIZUKU = 7441;
+    private Context appContext;
+    private IVirtuMicService service;
+    private Callback pendingCallback;
+    private boolean bound;
     private volatile boolean running;
 
-    public synchronized void start(Context context) {
-        if (running) return;
-        if (Build.VERSION.SDK_INT < 33) {
-            throw new UnsupportedOperationException("VirtuMic requires Android 13 or newer.");
+    private final Shizuku.OnRequestPermissionResultListener permissionListener = (requestCode, grantResult) -> {
+        if (requestCode != REQUEST_SHIZUKU) return;
+        if (grantResult == PackageManager.PERMISSION_GRANTED) bindService();
+        else fail("A Shizuku-hozzáférést megtagadtad.");
+    };
+    private final Shizuku.OnBinderDeadListener binderDeadListener = () -> fail("A Shizuku kapcsolat megszakadt.");
+    private final ServiceConnection connection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+            try {
+                service = IVirtuMicService.Stub.asInterface(binder);
+                if (service == null || !service.start()) throw new IllegalStateException("VirtuMic service did not start.");
+                running = true;
+                Callback callback = pendingCallback;
+                pendingCallback = null;
+                if (callback != null) callback.onReady();
+            } catch (Throwable error) { fail(error.getClass().getSimpleName() + ": " + error.getMessage()); }
         }
+        @Override public void onServiceDisconnected(ComponentName name) {
+            service = null;
+            running = false;
+            fail("A Shizuku VirtuMic szolgáltatás levált.");
+        }
+    };
 
-        AudioFormat format = new AudioFormat.Builder()
-                .setSampleRate(SAMPLE_RATE)
-                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                .build();
-
-        AudioMission mission = new AudioMission(
-                format,
-                new int[] { MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.DEFAULT },
-                Collections.emptySet(),
-                Collections.emptySet(),
-                5000L
-        );
-
-        VMicEngine engine = VMicEngineKt.VMicEngine(context.getApplicationContext());
-        VMicHandle newHandle = engine.deployMic(mission);
-        AudioTrack newTrack = null;
+    public void start(Context context, Callback callback) {
+        if (running) { callback.onReady(); return; }
+        if (Build.VERSION.SDK_INT < 33) { callback.onError("A VirtuMic Android 13 vagy újabb rendszert igényel."); return; }
+        appContext = context.getApplicationContext();
+        pendingCallback = callback;
         try {
-            newTrack = newHandle.createManualTrack();
-            if (newTrack == null) {
-                throw new IllegalStateException("VirtuMic did not create an injection AudioTrack.");
+            Shizuku.addRequestPermissionResultListener(permissionListener);
+            Shizuku.addBinderDeadListener(binderDeadListener);
+            if (!Shizuku.pingBinder() || Shizuku.isPreV11()) {
+                fail("A Shizuku nem fut. Indítsd el a Shizuku alkalmazásban, majd próbáld újra.");
+                return;
             }
-            newTrack.play();
-            handle = newHandle;
-            injectionTrack = newTrack;
-            running = true;
-        } catch (RuntimeException e) {
-            if (newTrack != null) {
-                try { newTrack.release(); } catch (Exception ignored) { }
-            }
-            try { newHandle.close(); } catch (Exception ignored) { }
-            throw e;
-        }
+            if (Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED) bindService();
+            else Shizuku.requestPermission(REQUEST_SHIZUKU);
+        } catch (Throwable error) { fail("Shizuku hiba: " + error.getMessage()); }
     }
 
-    /** Writes mono PCM16 samples at 48 kHz into the virtual microphone. */
+    private void bindService() {
+        try {
+            Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
+                    new ComponentName(appContext, VirtuMicUserService.class))
+                    .tag("orfeusz-virtumic")
+                    .daemon(false)
+                    .processNameSuffix("virtumic")
+                    .debuggable(false)
+                    .version(1);
+            Shizuku.bindUserService(args, connection);
+            bound = true;
+        } catch (Throwable error) { fail("VirtuMic UserService indítása sikertelen: " + error.getMessage()); }
+    }
+
     public synchronized int writePcm(short[] samples, int offset, int length) {
-        if (!running || injectionTrack == null) return AudioTrack.ERROR_INVALID_OPERATION;
-        if (samples == null || offset < 0 || length < 0 || offset + length > samples.length) {
+        if (!running || service == null) return AudioTrack.ERROR_INVALID_OPERATION;
+        if (samples == null || offset < 0 || length < 0 || offset + length > samples.length)
             throw new IllegalArgumentException("Invalid PCM buffer range.");
+        short[] block = new short[length];
+        System.arraycopy(samples, offset, block, 0, length);
+        try {
+            int written = service.writePcm(block);
+            return written == length ? length : AudioTrack.ERROR;
+        } catch (RemoteException error) {
+            running = false;
+            throw new IllegalStateException("Shizuku PCM transfer failed.", error);
         }
-        return injectionTrack.write(samples, offset, length, AudioTrack.WRITE_BLOCKING);
     }
 
-    public boolean isRunning() {
-        return running;
-    }
+    public boolean isRunning() { return running; }
 
-    @Override
-    public synchronized void close() {
+    private void fail(String message) {
         running = false;
-        AudioTrack track = injectionTrack;
-        VMicHandle mic = handle;
-        injectionTrack = null;
-        handle = null;
-        if (track != null) {
-            try { track.stop(); } catch (Exception ignored) { }
-            try { track.release(); } catch (Exception ignored) { }
+        Callback callback = pendingCallback;
+        pendingCallback = null;
+        if (callback != null) callback.onError(message);
+    }
+
+    @Override public synchronized void close() {
+        running = false;
+        try { if (service != null) service.stop(); } catch (Throwable ignored) { }
+        service = null;
+        if (bound && appContext != null) {
+            try {
+                Shizuku.unbindUserService(new Shizuku.UserServiceArgs(
+                        new ComponentName(appContext, VirtuMicUserService.class))
+                        .tag("orfeusz-virtumic").daemon(false).processNameSuffix("virtumic")
+                        .debuggable(false).version(1), connection, true);
+            } catch (Throwable ignored) { }
         }
-        if (mic != null) {
-            try { mic.close(); } catch (Exception ignored) { }
-        }
+        bound = false;
+        try { Shizuku.removeRequestPermissionResultListener(permissionListener); } catch (Throwable ignored) { }
+        try { Shizuku.removeBinderDeadListener(binderDeadListener); } catch (Throwable ignored) { }
     }
 }

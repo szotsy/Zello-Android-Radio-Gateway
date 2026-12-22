@@ -56,6 +56,8 @@ dependencies {
     implementation 'com.github.mik3y:usb-serial-for-android:3.8.1'
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.zxing:core:3.5.3'
-    // VirtuMic virtual microphone engine (Android 13+; isolated to Zello VOX).
+    // Shizuku UserService hosts VirtuMic under shell/root identity.
+    implementation 'rikka.shizuku:api:13.1.5'
+    implementation 'rikka.shizuku:provider:13.1.5'
     implementation 'com.indidevs.android.virtumic:virtumic-core:0.1.0-alpha.0'
 }

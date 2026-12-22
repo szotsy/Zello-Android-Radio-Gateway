@@ -18,7 +18,6 @@ public final class ZelloVoxAudioCapture {
   if(running)return;
   if(Build.VERSION.SDK_INT<33)throw new IllegalStateException("VirtuMic requires Android 13+.");
   if(context.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("RECORD_AUDIO permission is missing.");
-  if(context.checkSelfPermission("android.permission.MODIFY_AUDIO_ROUTING")!=PackageManager.PERMISSION_GRANTED||context.checkSelfPermission("android.permission.CAPTURE_AUDIO_OUTPUT")!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("VirtuMic privileged permissions missing: MODIFY_AUDIO_ROUTING and/or CAPTURE_AUDIO_OUTPUT. Grant through supported ADB/Shizuku setup first.");
   AudioManager manager=(AudioManager)context.getSystemService(Context.AUDIO_SERVICE); AudioDeviceInfo wired=null;
   if(manager!=null)for(AudioDeviceInfo d:manager.getDevices(AudioManager.GET_DEVICES_INPUTS))if(d.getType()==AudioDeviceInfo.TYPE_WIRED_HEADSET){wired=d;break;}
   if(wired==null)throw new IllegalStateException("Nem található vezetékes headset/jack mikrofonbemenet; a beépített mikrofont nem használom helyette.");

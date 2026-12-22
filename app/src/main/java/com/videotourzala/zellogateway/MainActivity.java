@@ -2387,26 +2387,40 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             logDiagnostic("VIRTUMIC-HIBA", "A mikrofonengedély hiányzik; a rádió → Zello hangátvitel nem indítható.");
             return;
         }
-        try {
-            zelloVoxVirtualMic = new VirtuMicOutput();
-            zelloVoxVirtualMic.start(this);
-            zelloVoxAudioCapture = new ZelloVoxAudioCapture();
-            zelloVoxAudioCapture.start(this, zelloVoxVirtualMic, new ZelloVoxAudioCapture.Listener() {
-                @Override public void onVoiceStarted() {
-                    runZelloVoxPttTransition(true, "Rádióhang érzékelve; PTT DOWN elküldve a PCM első mintája előtt.");
+        zelloVoxVirtualMic = new VirtuMicOutput();
+        zelloVoxVirtualMic.start(this, new VirtuMicOutput.Callback() {
+            @Override public void onReady() {
+                if (isFinishing() || !isVoxHoldEnabled() || papagajModeActive) {
+                    stopZelloVoxVirtualMic();
+                    return;
                 }
-                @Override public void onVoiceStopped() {
-                    runZelloVoxPttTransition(false, "A rádióhang pufferének kiírása befejeződött; PTT UP elküldve.");
+                try {
+                    zelloVoxAudioCapture = new ZelloVoxAudioCapture();
+                    zelloVoxAudioCapture.start(MainActivity.this, zelloVoxVirtualMic, new ZelloVoxAudioCapture.Listener() {
+                        @Override public void onVoiceStarted() {
+                            runZelloVoxPttTransition(true, "Rádióhang érzékelve; PTT DOWN elküldve a PCM első mintája előtt.");
+                        }
+                        @Override public void onVoiceStopped() {
+                            runZelloVoxPttTransition(false, "A rádióhang pufferének kiírása befejeződött; PTT UP elküldve.");
+                        }
+                        @Override public void onError(String message) {
+                            handler.post(() -> logDiagnostic("RÁDIÓ→ZELLO-HIBA", message));
+                        }
+                    });
+                    logDiagnostic("VIRTUMIC", "Shizuku UserService és rádióhang-capture elindítva.");
+                } catch (Exception error) {
+                    stopZelloVoxVirtualMic();
+                    logDiagnostic("VIRTUMIC-HIBA", "Hangútvonal indítása sikertelen: " + error.getClass().getSimpleName() + ": " + error.getMessage());
                 }
-                @Override public void onError(String message) {
-                    handler.post(() -> logDiagnostic("RÁDIÓ→ZELLO-HIBA", message));
-                }
-            });
-            logDiagnostic("VIRTUMIC", "Virtuális mikrofon és rádióhang-capture elindítva.");
-        } catch (Exception e) {
-            stopZelloVoxVirtualMic();
-            logDiagnostic("VIRTUMIC-HIBA", "Hangútvonal indítása sikertelen: " + e.getClass().getSimpleName() + ": " + e.getMessage());
-        }
+            }
+            @Override public void onError(String message) {
+                handler.post(() -> {
+                    stopZelloVoxVirtualMic();
+                    logDiagnostic("VIRTUMIC-HIBA", message);
+                    Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                });
+            }
+        });
     }
 
     /**
