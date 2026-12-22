@@ -31,8 +31,10 @@ public final class VirtuMicOutput implements AutoCloseable {
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             try {
+                if (binder == null) throw new IllegalStateException("Shizuku returned an empty service Binder.");
                 service = IVirtuMicService.Stub.asInterface(binder);
-                if (service == null || !service.start()) throw new IllegalStateException("VirtuMic service did not start.");
+                if (service == null) throw new IllegalStateException("Shizuku Binder does not match the Orfeusz VirtuMic interface. Restart Shizuku and retry.");
+                if (!service.start()) throw new IllegalStateException("VirtuMic service returned start=false.");
                 running = true;
                 Callback callback = pendingCallback;
                 pendingCallback = null;
@@ -71,7 +73,7 @@ public final class VirtuMicOutput implements AutoCloseable {
                     .daemon(false)
                     .processNameSuffix("virtumic")
                     .debuggable(false)
-                    .version(1);
+                    .version(2);
             Shizuku.bindUserService(args, connection);
             bound = true;
         } catch (Throwable error) { fail("VirtuMic UserService indítása sikertelen: " + error.getMessage()); }
@@ -114,7 +116,7 @@ public final class VirtuMicOutput implements AutoCloseable {
                 Shizuku.unbindUserService(new Shizuku.UserServiceArgs(
                         new ComponentName(appContext, VirtuMicUserService.class))
                         .tag("orfeusz-virtumic").daemon(false).processNameSuffix("virtumic")
-                        .debuggable(false).version(1), connection, true);
+                        .debuggable(false).version(2), connection, true);
             } catch (Throwable ignored) { }
         }
         bound = false;
