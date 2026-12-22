@@ -5002,7 +5002,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 + tr("5. Ellenőrizd a Zello VOX érzékenységét, aktiválási idejét és elengedési idejét. A rádió saját VOX funkcióját is kapcsold be. Az OG a Zello → rádió irányban 10 kHz-es pilotjelet használ; a rádió → Zello irány indítását a Zello saját VOX-a végzi.")
                 + "\n\n" + (Build.VERSION.SDK_INT < 33
                     ? tr("FONTOS: A rádió → Zello virtuális mikrofonos hangátvitel csak Android 13 (API 33) vagy újabb rendszeren érhető el. Ezen a készüléken ez a funkció nem fog működni; a meglévő VOX/pilot funkció ettől még használható.")
-                    : tr("FONTOS: A rádió → Zello virtuális mikrofonos hangátvitel Android 13 vagy újabb rendszert, valamint Shizuku/ADB-alapú rendszerjogosultságokat igényel. A Shizuku engedélyezését külön el kell végezni; enélkül a virtuális mikrofon nem indul el."));
+                    : tr("FONTOS: A rádió → Zello virtuális mikrofonos hangátvitel Android 13 vagy újabb rendszert és Shizuku/ADB-alapú rendszerjogosultságokat igényel. A Zello hangbemeneténél válaszd ki a VirtuMic virtuális mikrofont, ha a Zello ezt a bemenetet felkínálja. A Shizuku szolgáltatásnak futnia kell, és az Orfeusz Gateway számára engedélyezni kell a hozzáférést. Enélkül a virtuális mikrofon nem indul el."));
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         int pad = dp(18);
