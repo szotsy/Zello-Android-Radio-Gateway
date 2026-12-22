@@ -4999,7 +4999,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 + tr("2. A Zello alkalmazásban állítsd be a VOX Starter hangot: Beállítások → Értesítések → Bejövő üzenet. A hangfájlt előtte töltsd le az Orfeusz Gateway VOX beállításainál.") + "\n\n"
                 + tr("3. A csengőhang hangerejét állítsd maximumra. A megerősítés után megnyitom a telefon csengőhang-hangerő paneljét. A VOX Starter ezen a hangcsatornán szólal meg.") + "\n\n"
                 + tr("4. Az értesítések hangját NÉMÍTSD EL, hogy más alkalmazások értesítései ne indítsanak véletlenül rádióadást. A Zello bejövő üzenethez kiválasztott VOX Starter hang maradjon beállítva.") + "\n\n"
-                + tr("5. Ellenőrizd a Zello VOX érzékenységét, aktiválási idejét és elengedési idejét. A rádió saját VOX funkcióját is kapcsold be. Az OG a Zello → rádió irányban 10 kHz-es pilotjelet használ; a rádió → Zello irány indítását a Zello saját VOX-a végzi.");
+                + tr("5. Ellenőrizd a Zello VOX érzékenységét, aktiválási idejét és elengedési idejét. A rádió saját VOX funkcióját is kapcsold be. Az OG a Zello → rádió irányban 10 kHz-es pilotjelet használ; a rádió → Zello irány indítását a Zello saját VOX-a végzi.")
+                + "\n\n" + (Build.VERSION.SDK_INT < 33
+                    ? tr("FONTOS: A rádió → Zello virtuális mikrofonos hangátvitel csak Android 13 (API 33) vagy újabb rendszeren érhető el. Ezen a készüléken ez a funkció nem fog működni; a meglévő VOX/pilot funkció ettől még használható.")
+                    : tr("FONTOS: A rádió → Zello virtuális mikrofonos hangátvitel Android 13 vagy újabb rendszert, valamint Shizuku/ADB-alapú rendszerjogosultságokat igényel. A Shizuku engedélyezését külön el kell végezni; enélkül a virtuális mikrofon nem indul el."));
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         int pad = dp(18);
