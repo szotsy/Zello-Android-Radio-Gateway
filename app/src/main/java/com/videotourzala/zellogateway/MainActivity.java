@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
     private UsbManager usbManager;
     private VoxHoldToneEngine voxHoldToneEngine;
     private VirtuMicOutput zelloVoxVirtualMic;
+    private TextView virtuMicStatusView;
     private ZelloVoxAudioCapture zelloVoxAudioCapture;
     private CheckBox voxHoldEnabledCheck;
     private SeekBar voxHoldVolumeSeek;
@@ -1310,6 +1311,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         dict.put("VÁRAKOZÁS A HANGRA", new String[]{"WAITING FOR AUDIO", "WARTE AUF AUDIO", "ОЖИДАНИЕ ЗВУКА"});
         dict.put("ZELLO NINCS TELEPÍTVE", new String[]{"ZELLO NOT INSTALLED", "ZELLO NICHT INSTALLIERT", "ZELLO НЕ УСТАНОВЛЕНО"});
         dict.put("HANGFIGYELÉS NEM ELÉRHETŐ", new String[]{"AUDIO MONITOR UNAVAILABLE", "AUDIOÜBERWACHUNG NICHT VERFÜGBAR", "МОНИТОРИНГ ЗВУКА НЕДОСТУПЕН"});
+        dict.put("VIRTUÁLIS MIKROFON: KIKAPCSOLVA", new String[]{"VIRTUAL MICROPHONE: OFF", "VIRTUELLES MIKROFON: AUS", "ВИРТУАЛЬНЫЙ МИКРОФОН: ВЫКЛЮЧЕН"});
+        dict.put("VIRTUÁLIS MIKROFON: INDÍTÁS...", new String[]{"VIRTUAL MICROPHONE: STARTING...", "VIRTUELLES MIKROFON: STARTET...", "ВИРТУАЛЬНЫЙ МИКРОФОН: ЗАПУСК..."});
+        dict.put("VIRTUÁLIS MIKROFON: FUT – HANGRA VÁR", new String[]{"VIRTUAL MICROPHONE: RUNNING – WAITING FOR AUDIO", "VIRTUELLES MIKROFON: AKTIV – WARTE AUF AUDIO", "ВИРТУАЛЬНЫЙ МИКРОФОН: РАБОТАЕТ – ОЖИДАНИЕ ЗВУКА"});
+        dict.put("VIRTUÁLIS MIKROFON: HIBA", new String[]{"VIRTUAL MICROPHONE: ERROR", "VIRTUELLES MIKROFON: FEHLER", "ВИРТУАЛЬНЫЙ МИКРОФОН: ОШИБКА"});
 
         // Additional UI/status strings audited for all four supported languages.
         dict.put("● CTS OLVASÁSI HIBA – VÁRAKOZÁS", new String[]{"● CTS READ ERROR – WAITING", "● CTS-LESEFEHLER – WARTE", "● ОШИБКА ЧТЕНИЯ CTS – ОЖИДАНИЕ"});
@@ -2377,13 +2382,23 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         updateButtons();
     }
 
+    private void setVirtuMicStatus(String message, int color) {
+        if (virtuMicStatusView == null) return;
+        virtuMicStatusView.setText(tr(message));
+        virtuMicStatusView.setTextColor(color);
+        virtuMicStatusView.setBackground(orangeOutline(panel, color, dp(8)));
+    }
+
     private void startZelloVoxVirtualMic() {
+        setVirtuMicStatus("VIRTUÁLIS MIKROFON: INDÍTÁS...", Color.rgb(255, 190, 80));
         if (Build.VERSION.SDK_INT < 33) {
+            setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));
             logDiagnostic("VIRTUMIC", "VirtuMic csak Android 13 vagy újabb rendszeren használható; a hagyományos VOX mód marad aktív.");
             return;
         }
         if (zelloVoxVirtualMic != null && zelloVoxVirtualMic.isRunning()) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));
             logDiagnostic("VIRTUMIC-HIBA", "A mikrofonengedély hiányzik; a rádió → Zello hangátvitel nem indítható.");
             return;
         }
@@ -2407,15 +2422,18 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             handler.post(() -> logDiagnostic("RÁDIÓ→ZELLO-HIBA", message));
                         }
                     });
+                    setVirtuMicStatus("VIRTUÁLIS MIKROFON: FUT – HANGRA VÁR", Color.rgb(100, 220, 140));
                     logDiagnostic("VIRTUMIC", "Shizuku UserService és rádióhang-capture elindítva.");
                 } catch (Exception error) {
                     stopZelloVoxVirtualMic();
+                    setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));
                     logDiagnostic("VIRTUMIC-HIBA", "Hangútvonal indítása sikertelen: " + error.getClass().getSimpleName() + ": " + error.getMessage());
                 }
             }
             @Override public void onError(String message) {
                 handler.post(() -> {
                     stopZelloVoxVirtualMic();
+                    setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));
                     logDiagnostic("VIRTUMIC-HIBA", message);
                     Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
                 });
@@ -2453,6 +2471,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private void stopZelloVoxVirtualMic() {
+        setVirtuMicStatus("VIRTUÁLIS MIKROFON: KIKAPCSOLVA", Color.LTGRAY);
         if (zelloVoxAudioCapture != null) {
             try { zelloVoxAudioCapture.stop(); } catch (Exception ignored) { }
             zelloVoxAudioCapture = null;
@@ -2854,6 +2873,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         voxHoldEnabledCheck.setTextColor(Color.WHITE);
         voxHoldEnabledCheck.setChecked(gatewayPrefs.getBoolean("vox_hold_enabled", false));
         audioCard.addView(voxHoldEnabledCheck);
+        virtuMicStatusView = new TextView(this);
+        virtuMicStatusView.setTextSize(12);
+        virtuMicStatusView.setTypeface(Typeface.DEFAULT_BOLD);
+        virtuMicStatusView.setPadding(dp(10), dp(8), dp(10), dp(8));
+        virtuMicStatusView.setBackground(orangeOutline(panel, Color.GRAY, dp(8)));
+        audioCard.addView(virtuMicStatusView);
+        setVirtuMicStatus("VIRTUÁLIS MIKROFON: KIKAPCSOLVA", Color.LTGRAY);
         voxVolumeLabelView = new TextView(this);
         voxVolumeLabelView.setText(tr("Állítsd olyan hangerőre, hogy a vételező rádió hangszórójában ne hallatszon lüktetés vagy zavaró háttérhang."));
         voxVolumeLabelView.setTextColor(Color.LTGRAY);
