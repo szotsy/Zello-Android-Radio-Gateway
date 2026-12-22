@@ -1,0 +1,59 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.videotourzala.zellogateway'
+    compileSdk 35
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        applicationId 'com.videotourzala.zellogateway'
+        minSdk 23
+        targetSdk 35
+        versionCode 144
+        versionName '1.11.4'
+    }
+
+    applicationVariants.all { variant ->
+        variant.outputs.all { output ->
+            output.outputFileName = "Orfeusz.Gateway_v${variant.versionName}.apk"
+        }
+    }
+}
+
+tasks.register('exportVersionedDebugApk') {
+    dependsOn 'assembleDebug'
+    doLast {
+        def apkDir = file("$buildDir/outputs/apk/debug")
+        def apkFiles = fileTree(apkDir).matching {
+            include '*.apk'
+            exclude '*-unaligned.apk'
+        }.files
+        if (apkFiles.isEmpty()) {
+            throw new GradleException("Nem található kész Debug APK: ${apkDir}")
+        }
+        def sourceApk = apkFiles.max { it.lastModified() }
+        def targetName = "Orfeusz.Gateway_v${android.defaultConfig.versionName}.apk"
+        copy {
+            from sourceApk
+            into rootProject.projectDir
+            rename { targetName }
+        }
+        println "VERZIOZOTT APK ELKESZULT: ${new File(rootProject.projectDir, targetName)}"
+    }
+}
+
+dependencies {
+    implementation 'com.github.mik3y:usb-serial-for-android:3.8.1'
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'com.google.zxing:core:3.5.3'
+}
