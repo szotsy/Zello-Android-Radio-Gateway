@@ -5045,6 +5045,17 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 .append(" (versionCode ").append(AppVersion.VERSION_CODE).append(")\n");
         out.append("Munkamenet-azonosító: ").append(persistentLogger == null ? "N/A" : persistentLogger.getSessionId()).append("\n");
         out.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        out.append("Készülék gyártója: ").append(Build.MANUFACTURER).append("\n");
+        out.append("Készülék márkája: ").append(Build.BRAND).append("\n");
+        out.append("Készülék típusa: ").append(Build.MODEL).append("\n");
+        out.append("Eszközmodell: ").append(Build.DEVICE).append("\n");
+        out.append("Hardver: ").append(Build.HARDWARE).append("\n");
+        out.append("Android build: ").append(Build.DISPLAY).append(" / ").append(Build.ID).append("\n");
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            out.append("Android biztonsági javítás: ").append(Build.VERSION.SECURITY_PATCH).append("\n");
+        }
+        out.append("Rendszer nyelve: ").append(java.util.Locale.getDefault().toLanguageTag()).append("\n");
+        out.append("Időzóna: ").append(java.util.TimeZone.getDefault().getID()).append("\n");
         out.append("Export időpontja: ").append(new java.text.SimpleDateFormat(
                 "yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date())).append("\n");
         out.append(tr("USB-adapter üzemidő: ")).append(getUptimeText()).append("\n");
