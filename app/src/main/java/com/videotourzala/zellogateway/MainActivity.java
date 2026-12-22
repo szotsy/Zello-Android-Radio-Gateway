@@ -2386,7 +2386,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (virtuMicStatusView == null) return;
         virtuMicStatusView.setText(tr(message));
         virtuMicStatusView.setTextColor(color);
-        virtuMicStatusView.setBackground(orangeOutline(panel, color, dp(8)));
+        virtuMicStatusView.setBackground(orangeOutline(Color.TRANSPARENT, color, dp(8)));
     }
 
     private void startZelloVoxVirtualMic() {
