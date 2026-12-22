@@ -2430,11 +2430,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         try {
             if (!completed.await(2, java.util.concurrent.TimeUnit.SECONDS)) {
                 logDiagnostic("RÁDIÓ→ZELLO-HIBA", "A Zello PTT parancs nem futott le 2 másodpercen belül; a hangútvonal biztonsági okból megszakad.");
-                if (zelloVoxAudioCapture != null) zelloVoxAudioCapture.stop();
+                throw new IllegalStateException("Zello PTT transition timed out.");
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            logDiagnostic("RÁDIÓ→ZELLO-HIBA", "A PTT-váltás várakozása megszakadt.");
+            throw new IllegalStateException("Zello PTT transition interrupted.", e);
         }
     }
 
