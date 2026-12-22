@@ -60,8 +60,16 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
         }
     }
 
-    @Override public synchronized int writePcm(short[] samples) throws RemoteException {
+    @Override public synchronized int writePcm(byte[] pcmData) throws RemoteException {
         if (track == null) return AudioTrack.ERROR_INVALID_OPERATION;
+        if (pcmData == null || (pcmData.length & 1) != 0) {
+            status = "Invalid PCM16 byte buffer";
+            return AudioTrack.ERROR_BAD_VALUE;
+        }
+        short[] samples = new short[pcmData.length / 2];
+        for (int i = 0, j = 0; i < samples.length; i++, j += 2) {
+            samples[i] = (short) ((pcmData[j] & 0xff) | (pcmData[j + 1] << 8));
+        }
         int offset = 0;
         while (offset < samples.length) {
             int written = track.write(samples, offset, samples.length - offset, AudioTrack.WRITE_BLOCKING);
@@ -71,7 +79,7 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
             }
             offset += written;
         }
-        return offset;
+        return pcmData.length;
     }
 
     @Override public synchronized void stop() {

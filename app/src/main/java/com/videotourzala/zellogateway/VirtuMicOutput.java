@@ -81,11 +81,15 @@ public final class VirtuMicOutput implements AutoCloseable {
         if (!running || service == null) return AudioTrack.ERROR_INVALID_OPERATION;
         if (samples == null || offset < 0 || length < 0 || offset + length > samples.length)
             throw new IllegalArgumentException("Invalid PCM buffer range.");
-        short[] block = new short[length];
-        System.arraycopy(samples, offset, block, 0, length);
+        byte[] block = new byte[length * 2];
+        for (int i = 0; i < length; i++) {
+            short sample = samples[offset + i];
+            block[i * 2] = (byte) (sample & 0xff);
+            block[i * 2 + 1] = (byte) ((sample >>> 8) & 0xff);
+        }
         try {
             int written = service.writePcm(block);
-            return written == length ? length : AudioTrack.ERROR;
+            return written == block.length ? length : AudioTrack.ERROR;
         } catch (RemoteException error) {
             running = false;
             throw new IllegalStateException("Shizuku PCM transfer failed.", error);
