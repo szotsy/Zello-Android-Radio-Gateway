@@ -40,7 +40,12 @@ public final class VirtuMicOutput implements AutoCloseable {
                     if (binder == null) throw new IllegalStateException("Shizuku returned an empty service Binder.");
                     IVirtuMicService connected = IVirtuMicService.Stub.asInterface(binder);
                     if (connected == null) throw new IllegalStateException("Shizuku Binder does not match the Orfeusz VirtuMic interface. Restart Shizuku and retry.");
-                    if (!connected.start()) throw new IllegalStateException("VirtuMic service returned start=false.");
+                    if (!connected.start()) {
+                        String serviceStatus;
+                        try { serviceStatus = connected.getStatus(); }
+                        catch (Throwable statusError) { serviceStatus = "status unavailable: " + statusError.getMessage(); }
+                        throw new IllegalStateException("VirtuMic service returned start=false; service status: " + serviceStatus);
+                    }
                     service = connected;
                     running = true;
                     Callback callback = pendingCallback;
@@ -83,7 +88,7 @@ public final class VirtuMicOutput implements AutoCloseable {
                     .daemon(false)
                     .processNameSuffix("virtumic")
                     .debuggable(false)
-                    .version(2);
+                    .version(3);
             Shizuku.bindUserService(args, connection);
             bound = true;
         } catch (Throwable error) { fail("VirtuMic UserService indítása sikertelen: " + error.getMessage()); }
@@ -126,7 +131,7 @@ public final class VirtuMicOutput implements AutoCloseable {
                 Shizuku.unbindUserService(new Shizuku.UserServiceArgs(
                         new ComponentName(appContext, VirtuMicUserService.class))
                         .tag("orfeusz-virtumic").daemon(false).processNameSuffix("virtumic")
-                        .debuggable(false).version(2), connection, true);
+                        .debuggable(false).version(3), connection, true);
             } catch (Throwable ignored) { }
         }
         bound = false;
