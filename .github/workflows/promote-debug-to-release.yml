@@ -145,16 +145,16 @@ jobs:
           echo "APK=$APK" >> "$GITHUB_ENV"
           sha256sum "$GITHUB_WORKSPACE/$APK"
 
-      - name: Publish GitHub release
+      - name: Publish GitHub release with automatically generated notes
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           if [[ "$PRERELEASE" == "true" ]]; then
-            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --prerelease \
-              --notes "Built from the exact workflow commit of the approved DEBUG build.\n\nDEBUG run: #${{ inputs.debug_run_id }}\nSource branch: $SOURCE_BRANCH\nSource commit: $SOURCE_COMMIT\nDEBUG artifact SHA-256: $DEBUG_ARTIFACT_DIGEST"
+            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" \
+              --title "Orfeusz Gateway $VERSION" --prerelease --generate-notes
           else
-            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" \
-              --notes "Built from the exact workflow commit of the approved DEBUG build.\n\nDEBUG run: #${{ inputs.debug_run_id }}\nSource branch: $SOURCE_BRANCH\nSource commit: $SOURCE_COMMIT\nDEBUG artifact SHA-256: $DEBUG_ARTIFACT_DIGEST"
+            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" \
+              --title "Orfeusz Gateway $VERSION" --generate-notes
           fi
