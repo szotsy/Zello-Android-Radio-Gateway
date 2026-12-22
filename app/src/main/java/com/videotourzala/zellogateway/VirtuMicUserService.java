@@ -13,8 +13,6 @@ import com.indidevs.virtumic.core.VMicEngine;
 import com.indidevs.virtumic.core.VMicEngineKt;
 import com.indidevs.virtumic.core.VMicHandle;
 
-import java.util.Collections;
-
 /** Runs the privileged VirtuMic policy and injection track in Shizuku's shell/root process. */
 public final class VirtuMicUserService extends IVirtuMicService.Stub {
     private static final int RATE = 48000;
@@ -38,7 +36,7 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
                 .build();
         AudioMission mission = new AudioMission(format,
                 new int[]{MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.DEFAULT},
-                Collections.emptySet(), Collections.emptySet(), 5000L);
+                5000L);
         VMicHandle newHandle = null;
         AudioTrack newTrack = null;
         try {
