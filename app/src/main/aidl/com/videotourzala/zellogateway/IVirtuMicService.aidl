@@ -1,8 +1,9 @@
 package com.videotourzala.zellogateway;
 
 interface IVirtuMicService {
-    boolean start();
-    int writePcm(in short[] samples);
-    void stop();
-    String getStatus();
+    void destroy() = 16777114;
+    boolean start() = 1;
+    int writePcm(in short[] samples) = 2;
+    void stop() = 3;
+    String getStatus() = 4;
 }
