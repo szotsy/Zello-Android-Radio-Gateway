@@ -6,6 +6,8 @@ import android.content.ServiceConnection;
 import android.media.AudioTrack;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.RemoteException;
 import android.content.pm.PackageManager;
 
@@ -17,7 +19,8 @@ public final class VirtuMicOutput implements AutoCloseable {
     public static final int SAMPLE_RATE = 48000;
     private static final int REQUEST_SHIZUKU = 7441;
     private Context appContext;
-    private IVirtuMicService service;
+    private volatile IVirtuMicService service;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private Callback pendingCallback;
     private boolean bound;
     private volatile boolean running;
@@ -30,16 +33,23 @@ public final class VirtuMicOutput implements AutoCloseable {
     private final Shizuku.OnBinderDeadListener binderDeadListener = () -> fail("A Shizuku kapcsolat megszakadt.");
     private final ServiceConnection connection = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-            try {
-                if (binder == null) throw new IllegalStateException("Shizuku returned an empty service Binder.");
-                service = IVirtuMicService.Stub.asInterface(binder);
-                if (service == null) throw new IllegalStateException("Shizuku Binder does not match the Orfeusz VirtuMic interface. Restart Shizuku and retry.");
-                if (!service.start()) throw new IllegalStateException("VirtuMic service returned start=false.");
-                running = true;
-                Callback callback = pendingCallback;
-                pendingCallback = null;
-                if (callback != null) callback.onReady();
-            } catch (Throwable error) { fail(error.getClass().getSimpleName() + ": " + error.getMessage()); }
+            // Starting VirtuMic may perform privileged audio-policy work. Never
+            // run this synchronous Binder call on Android's main/UI thread.
+            new Thread(() -> {
+                try {
+                    if (binder == null) throw new IllegalStateException("Shizuku returned an empty service Binder.");
+                    IVirtuMicService connected = IVirtuMicService.Stub.asInterface(binder);
+                    if (connected == null) throw new IllegalStateException("Shizuku Binder does not match the Orfeusz VirtuMic interface. Restart Shizuku and retry.");
+                    if (!connected.start()) throw new IllegalStateException("VirtuMic service returned start=false.");
+                    service = connected;
+                    running = true;
+                    Callback callback = pendingCallback;
+                    pendingCallback = null;
+                    if (callback != null) mainHandler.post(callback::onReady);
+                } catch (Throwable error) {
+                    fail(error.getClass().getSimpleName() + ": " + error.getMessage());
+                }
+            }, "Orfeusz-VirtuMic-Start").start();
         }
         @Override public void onServiceDisconnected(ComponentName name) {
             service = null;
@@ -104,7 +114,7 @@ public final class VirtuMicOutput implements AutoCloseable {
         running = false;
         Callback callback = pendingCallback;
         pendingCallback = null;
-        if (callback != null) callback.onError(message);
+        if (callback != null) mainHandler.post(() -> callback.onError(message));
     }
 
     @Override public synchronized void close() {
