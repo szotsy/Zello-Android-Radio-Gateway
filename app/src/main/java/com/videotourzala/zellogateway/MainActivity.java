@@ -1473,19 +1473,19 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         voxSection.addView(voxHeader);
 
         int savedThreshold = gatewayPrefs.getInt("papagaj_vox_threshold", 500);
-        int sensitivity = Math.max(1, Math.min(10, Math.round((3000 - savedThreshold) / 322f) + 1));
+        int sensitivity = Math.max(0, Math.min(10, Math.round((2034 - savedThreshold) / 193.2f)));
         TextView sensitivityLabel = new TextView(this);
         sensitivityLabel.setTextColor(Color.WHITE);
         sensitivityLabel.setText(tr("VOX érzékenység") + ": " + sensitivity + "/10");
         voxSection.addView(sensitivityLabel);
         SeekBar sensitivitySeek = new SeekBar(this);
-        sensitivitySeek.setMax(9);
+        sensitivitySeek.setMax(10);
         sensitivitySeek.setProgress(sensitivity - 1);
         voxSection.addView(sensitivitySeek);
         sensitivitySeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                int level = progress + 1;
-                int threshold = 3000 - (level - 1) * 322;
+                int level = progress;
+                int threshold = 2034 - level * 193;
                 sensitivityLabel.setText(tr("VOX érzékenység") + ": " + level + "/10");
                 gatewayPrefs.edit().putInt("papagaj_vox_threshold", threshold).apply();
                 if (papagajAudioEngine != null) papagajAudioEngine.setVoxThreshold(threshold);
@@ -3846,7 +3846,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 + "\"volumeLevel\":" + getRemoteVolumeLevel() + ","
                 + "\"voxHoldEnabled\":" + isVoxHoldEnabled() + ","
                 + "\"voxVolumePercent\":" + gatewayPrefs.getInt("vox_hold_volume_percent", 5) + ","
-                + "\"voxSensitivity\":" + Math.max(1, Math.min(10, Math.round((3000 - gatewayPrefs.getInt("papagaj_vox_threshold", 500)) / 322f) + 1)) + ","
+                + "\"voxSensitivity\":" + Math.max(0, Math.min(10, Math.round((2034 - gatewayPrefs.getInt("papagaj_vox_threshold", 500)) / 193.2f))) + ","
                 + "\"voxTimeoutMs\":" + gatewayPrefs.getInt("papagaj_vox_release_ms", 600)
                 + "}";
     }
@@ -3878,8 +3878,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if ("voxSensitivity".equals(key)) {
             int level;
             try { level = Integer.parseInt(value); } catch (Exception e) { return "Érvénytelen VOX érzékenység."; }
-            if (level < 1 || level > 10) return "A VOX érzékenység 1 és 10 között állítható.";
-            int threshold = 3000 - (level - 1) * 322;
+            if (level < 0 || level > 10) return "A VOX érzékenység 0 és 10 között állítható.";
+            int threshold = 2034 - level * 193;
             gatewayPrefs.edit().putInt("papagaj_vox_threshold", threshold).apply();
             if (papagajAudioEngine != null) papagajAudioEngine.setVoxThreshold(threshold);
             logDiagnostic("REMOTE-VOX", "VOX érzékenység távolról: " + level + "/10.");
@@ -4735,7 +4735,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         TextView sensitivityLabel = new TextView(this);
         sensitivityLabel.setTextColor(Color.WHITE);
         int savedThreshold = gatewayPrefs.getInt("papagaj_vox_threshold", 500);
-        int sensitivity = Math.max(1, Math.min(10, Math.round((3000 - savedThreshold) / 322f) + 1));
+        int sensitivity = Math.max(0, Math.min(10, Math.round((2034 - savedThreshold) / 193.2f)));
         sensitivityLabel.setText(tr("VOX érzékenység") + ": " + sensitivity + "/10");
         content.addView(sensitivityLabel);
         SeekBar sensitivitySeek = new SeekBar(this);
@@ -4744,8 +4744,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         content.addView(sensitivitySeek);
         sensitivitySeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                int level = progress + 1;
-                int threshold = 3000 - (level - 1) * 322;
+                int level = progress;
+                int threshold = 2034 - level * 193;
                 sensitivityLabel.setText(tr("VOX érzékenység") + ": " + level + "/10");
                 gatewayPrefs.edit().putInt("papagaj_vox_threshold", threshold).apply();
                 if (papagajAudioEngine != null) papagajAudioEngine.setVoxThreshold(threshold);
