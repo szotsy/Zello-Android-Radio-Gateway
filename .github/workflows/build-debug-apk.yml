@@ -103,6 +103,23 @@ jobs:
           print("===== END VOX SOURCE INSPECTION =====")
           PY
 
+      - name: Archive prepared Android source
+        run: |
+          set -euo pipefail
+          SOURCE_ARCHIVE="$RUNNER_TEMP/Orfeusz-Gateway-prepared-source-${{ github.sha }}.zip"
+          cd "$(dirname "$PROJECT_DIR")"
+          zip -qr "$SOURCE_ARCHIVE" "$(basename "$PROJECT_DIR")" \
+            -x "*/.gradle/*" "*/.git/*" "*/build/*" "*/local.properties"
+          echo "Prepared source archive: $SOURCE_ARCHIVE"
+
+      - name: Upload prepared Android source
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orfeusz-Gateway-prepared-source-${{ github.sha }}
+          path: ${{ runner.temp }}/Orfeusz-Gateway-prepared-source-${{ github.sha }}.zip
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
