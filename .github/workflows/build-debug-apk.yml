@@ -1,4 +1,5 @@
 name: Orfeusz Gateway DEBUG APK
+# Manual build trigger: experimental VirtuMic branch
 
 on:
   push:
