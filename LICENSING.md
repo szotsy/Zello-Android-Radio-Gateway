@@ -1,33 +1,17 @@
-# Orfeusz Gateway – licensing scope and transition
+# Licensing information
 
-## Effective version
+## Project source
 
-The project adopts **GNU GPL-3.0-only starting with Orfeusz Gateway version
-1.10.75**. The complete, unmodified licence text is in [LICENSE](LICENSE).
+Orfeusz Gateway project-authored source code is licensed under the GNU General Public License v3.0 only (GPL-3.0-only), beginning with version 1.10.75. The complete licence text is in `LICENSE` and in the Android app assets as `app/src/main/assets/LICENSE.txt`.
 
-This is a forward-looking licensing change. It does not retroactively change
-the licence terms under which earlier APKs or source archives were originally
-published. Versions 1.10.72, 1.10.73, and 1.10.74 were already published under their
-original licence terms. Releases earlier than 1.10.75 remain subject to the
-licence terms that accompanied those specific releases.
+## Third-party components
 
-For version 1.10.75 and later, the matching source archive must include the
-complete Android project source, this licensing documentation, the full
-LICENSE text, and third-party notices. The source archive must be made
-available alongside the corresponding APK.
+Third-party components retain their own licences and copyright notices. See `THIRD_PARTY_LICENSES.md` and the in-app notice `app/src/main/assets/THIRD_PARTY_LICENSES.txt`.
 
-## Covered material
+## Modified files
 
-The GPL-3.0-only licence applies to the Orfeusz Gateway project source code
-identified as GPL-3.0-only in the corresponding release. Third-party
-components remain under their own licences as listed in
-[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Files modified for this release are distributed as part of the GPL-3.0-only project source, except third-party components and assets whose separate terms are identified in the third-party inventory.
 
-The GPL does not grant rights to use the Orfeusz Gateway name, logo, emblem,
-or official visual identity as a trademark. See [TRADEMARK.md](TRADEMARK.md).
+## Branding
 
-## Historical releases
-
-Do not assume that an older APK or source archive has been relicensed merely
-because the current repository contains a GPL LICENSE file. Check the release
-tag and the licensing documents distributed with that release.
+The Orfeusz Gateway name, OG logo, and project branding are not licensed under the GPL. See `TRADEMARK.md`.

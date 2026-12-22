@@ -1,64 +1,49 @@
-# Third-party components and licences
+# Third-party software and licence inventory
 
-This inventory was checked against the Orfeusz Gateway 1.10.74 source package
-and its Gradle build configuration. It is not a substitute for checking the
-resolved dependency graph of a future release.
+**Project:** Orfeusz Gateway 1.11.1  
+**Application licence:** GNU General Public License v3.0 only (GPL-3.0-only), for project-authored source files from version 1.10.75 onward.  
+**Inventory basis:** declared dependencies in `app/build.gradle`, source imports in this archive, and build-tool declarations. This is not a Gradle-resolved dependency/SBOM report because no Gradle dependency resolution was run while preparing this archive.
 
-## Runtime dependency
+## Application/runtime dependencies declared by the project
 
-### usb-serial-for-android 3.8.1
+| Component | Version | Coordinate | Licence | Use |
+|---|---:|---|---|---|
+| usb-serial-for-android | 3.8.1 | `com.github.mik3y:usb-serial-for-android:3.8.1` | MIT | USB serial radio interfaces |
+| AndroidX Core | 1.13.1 | `androidx.core:core:1.13.1` | Apache-2.0 | Android compatibility APIs |
+| ZXing Core | 3.5.3 | `com.google.zxing:core:3.5.3` | Apache-2.0 | QR/barcode functionality; declared dependency |
 
-- Project: https://github.com/mik3y/usb-serial-for-android
-- Declared dependency: `com.github.mik3y:usb-serial-for-android:3.8.1`
-- Licence: MIT
-- Copyright notices: Google Inc. (2011–2013); Mike Wakerly (2013)
+The USB serial library's MIT notice is reproduced in `app/src/main/assets/THIRD_PARTY_LICENSES.txt`. The full Apache License 2.0 text is in `licenses/Apache-2.0.txt`.
 
-The MIT licence text:
+## Build-time tools
 
-```text
-MIT License
+| Component | Version | Licence |
+|---|---:|---|
+| Gradle Wrapper / Gradle | 8.7 | Apache-2.0 |
+| Android Gradle Plugin | 8.6.1 | Apache-2.0 |
+| Android SDK / platform APIs | compile SDK 35 | Android SDK licence terms |
 
-Copyright (c) 2011-2013 Google Inc.
-Copyright (c) 2013 Mike Wakerly
+Build tools are not app runtime libraries, but their licences are listed here for source/build reproducibility.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+## Papagáj (Parrot) mode – implementation and licensing
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+The Papagáj audio engine in `PapagajAudioEngine.java` is project source code and is covered by this project's GPL-3.0-only licence. The inspected implementation uses Android platform APIs (`android.media.AudioRecord`, `AudioTrack`, `AudioFormat`, `MediaRecorder`, and `android.os.Process`) plus Java standard-library classes (`java.util.Arrays`). It does not import or declare a separate third-party audio/DSP/DTMF/WSOLA library.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+The inspected Papagáj functions—PCM capture/playback, Goertzel DTMF detection, audio buffering, speech processing/optimization, WSOLA-style time stretching, PTT control integration, and Android TextToSpeech feedback—are implemented in project code or use Android platform APIs. Android's TextToSpeech service and installed speech voices are supplied by the device/OS and retain their own provider/voice licensing; they are not bundled as a separate TTS engine in this source archive.
 
-## Build tools and wrapper
+The Papagáj mode does not introduce an additional declared Gradle dependency.
 
-The source package includes the Gradle Wrapper (Gradle 8.7). Gradle is
-distributed under the Apache License 2.0. The Android Gradle Plugin declared
-by the project (8.6.1) is also distributed under the Apache License 2.0.
-These are build-time tools and are not bundled as application runtime
-libraries by the declared app dependency configuration.
+## Original bundled audio assets – Roger sounds
+The app includes five short WAV files under `app/src/main/assets/roger/`:
+- `01_Emelkedo.wav`
+- `02_Lepegeto.wav`
+- `03_Felfuto.wav`
+- `04_Lefuto.wav`
+- `05_Digitalis.wav`
 
-The full Apache License 2.0 text is included at [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
+The project copyright holder has confirmed that these five sounds are original audio assets generated by ChatGPT specifically for the Orfeusz Gateway project and supplied for inclusion in this project. They are not identified as recordings or samples taken from a third-party sound library. This provenance statement is based on the project copyright holder's confirmation; the WAV files themselves do not contain author or licence metadata.
 
-## Android platform
+These audio assets are documented separately from the software source licence. The project's GPL-3.0-only software licence should not be read as automatically relicensing the WAV assets. Their permitted redistribution is based on the project copyright holder's confirmation and the applicable rights in the generated output.
 
-The Android SDK and platform APIs are supplied by the Android development
-environment. They are not third-party runtime libraries copied into this
-repository by the declared app dependency configuration.
+This inventory covers dependencies declared in the supplied `app/build.gradle`, build tools declared in the Gradle files, imports found in the supplied Java source, and bundled audio files. It does not claim that a complete transitive dependency graph was resolved. Before a public binary release, generate/inspect the resolved runtime and build dependency reports in the actual Android build environment and reconcile any additional artefacts and licences.
 
-## Maintenance note
-
-The list above is based on the dependencies explicitly declared in the
-1.10.74 source package. Before each release, inspect the resolved dependency
-graph and update this file if dependencies, versions, licences, or bundled
-components change. Preserve upstream copyright and licence notices.
+No licence is granted to the Orfeusz Gateway name, OG logo, or project branding. See `TRADEMARK.md`.

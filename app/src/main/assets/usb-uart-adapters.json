@@ -1,158 +1,441 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
+  "engine": "usb-serial-for-android 3.8.1 default driver table",
   "adapters": [
     {
       "id": "ftdi-ft232r",
       "display_name": "FTDI FT232R / FT232RL",
+      "family": "FTDI",
+      "models": [
+        "FT232R",
+        "FT232RL"
+      ],
       "vid": "0403",
       "pid": "6001",
+      "driver": "FtdiSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
-    },
-    {
-      "id": "wch-ch340g",
-      "display_name": "CH340G",
-      "vid": "1A86",
-      "pid": "7523",
-      "engine_supported": true,
-      "rts_output": true,
-      "cts_input": true
-    },
-    {
-      "id": "silabs-cp2102",
-      "display_name": "Silicon Labs CP2102 / CP2102N",
-      "vid": "10C4",
-      "pid": "EA60",
-      "engine_supported": true,
-      "rts_output": true,
-      "cts_input": true
-    },
-    {
-      "id": "prolific-pl2303gc",
-      "display_name": "Prolific PL2303GC",
-      "vid": "067B",
-      "pid": "23A3",
-      "engine_supported": true,
-      "rts_output": false,
-      "cts_input": false
+      "cts_input": true,
+      "tested_in_orfeusz": true,
+      "notes": "Meglévő, felhasználó által tesztelt profil. Változatlan vezérlési út."
     },
     {
       "id": "ftdi-ft2232h",
       "display_name": "FTDI FT2232H",
+      "family": "FTDI",
+      "models": [
+        "FT2232H"
+      ],
       "vid": "0403",
       "pid": "6010",
+      "driver": "FtdiSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false,
+      "notes": "A könyvtár támogatja. Több interfész esetén az első soros port használatos."
     },
     {
       "id": "ftdi-ft4232h",
       "display_name": "FTDI FT4232H",
+      "family": "FTDI",
+      "models": [
+        "FT4232H"
+      ],
       "vid": "0403",
       "pid": "6011",
+      "driver": "FtdiSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false,
+      "notes": "A könyvtár támogatja. Több interfész esetén az első soros port használatos."
     },
     {
       "id": "ftdi-ft232h",
       "display_name": "FTDI FT232H",
+      "family": "FTDI",
+      "models": [
+        "FT232H"
+      ],
       "vid": "0403",
       "pid": "6014",
+      "driver": "FtdiSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false
     },
     {
       "id": "ftdi-ft23x",
       "display_name": "FTDI FT230X / FT231X / FT234XD",
+      "family": "FTDI",
+      "models": [
+        "FT230X",
+        "FT231X",
+        "FT234XD"
+      ],
       "vid": "0403",
       "pid": "6015",
+      "driver": "FtdiSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false,
+      "notes": "Ezeket a chipváltozatokat a gyártói USB-azonosító nem különbözteti meg."
+    },
+    {
+      "id": "wch-ch340",
+      "display_name": "WCH CH340G / CH340C / CH340E / CH340N",
+      "family": "WCH",
+      "models": [
+        "CH340G",
+        "CH340C",
+        "CH340E",
+        "CH340N"
+      ],
+      "vid": "1A86",
+      "pid": "7523",
+      "driver": "Ch34xSerialDriver",
+      "recognition": "driver_supported",
+      "engine_supported": true,
+      "rts_output": true,
+      "cts_input": true,
+      "tested_in_orfeusz": true,
+      "notes": "Meglévő CH340G profil megőrizve; a kompatibilis CH340 variánsok közös USB-azonosítót használhatnak."
     },
     {
       "id": "wch-ch341a",
       "display_name": "WCH CH341A / CH341T",
+      "family": "WCH",
+      "models": [
+        "CH341A",
+        "CH341T"
+      ],
       "vid": "1A86",
       "pid": "5523",
+      "driver": "Ch34xSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false,
+      "notes": "A 3.8.1-es könyvtár a CH341A azonosítót tartalmazza; a CH341T panel/firmware változatot külön ellenőrizni kell."
+    },
+    {
+      "id": "silabs-cp210x",
+      "display_name": "Silicon Labs CP2101 / CP2102 / CP2102N / CP2103 / CP2104 / CP2109",
+      "family": "Silicon Labs",
+      "models": [
+        "CP2101",
+        "CP2102",
+        "CP2102N",
+        "CP2103",
+        "CP2104",
+        "CP2109"
+      ],
+      "vid": "10C4",
+      "pid": "EA60",
+      "driver": "Cp21xxSerialDriver",
+      "recognition": "driver_supported",
+      "engine_supported": true,
+      "rts_output": true,
+      "cts_input": true,
+      "tested_in_orfeusz": true,
+      "notes": "Meglévő CP2102/CP2102N profil megőrizve; több CP210x chip ugyanazt az USB-azonosítót használja."
     },
     {
       "id": "silabs-cp2105",
       "display_name": "Silicon Labs CP2105",
+      "family": "Silicon Labs",
+      "models": [
+        "CP2105"
+      ],
       "vid": "10C4",
       "pid": "EA70",
+      "driver": "Cp21xxSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false,
+      "notes": "Két UART interfész; az Orfeusz első portot nyit."
     },
     {
       "id": "silabs-cp2108",
       "display_name": "Silicon Labs CP2108",
+      "family": "Silicon Labs",
+      "models": [
+        "CP2108"
+      ],
       "vid": "10C4",
       "pid": "EA71",
+      "driver": "Cp21xxSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false,
+      "notes": "Több UART interfész; az Orfeusz első portot nyit."
     },
     {
       "id": "prolific-pl2303",
       "display_name": "Prolific PL2303 / H / HXA / TA / RA",
+      "family": "Prolific",
+      "models": [
+        "PL2303",
+        "PL2303H",
+        "PL2303HXA",
+        "PL2303TA",
+        "PL2303RA"
+      ],
       "vid": "067B",
       "pid": "2303",
+      "driver": "ProlificSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false,
+      "notes": "A driver a generációt inicializáláskor kezeli; a klónok és régi HXA példányok eltérően viselkedhetnek."
+    },
+    {
+      "id": "prolific-pl2303gc",
+      "display_name": "Prolific PL2303GC",
+      "family": "Prolific",
+      "models": [
+        "PL2303GC"
+      ],
+      "vid": "067B",
+      "pid": "23A3",
+      "driver": "ProlificSerialDriver",
+      "recognition": "driver_supported",
+      "engine_supported": true,
+      "rts_output": true,
+      "cts_input": true,
+      "tested_in_orfeusz": false
     },
     {
       "id": "prolific-pl2303gb",
       "display_name": "Prolific PL2303GB",
+      "family": "Prolific",
+      "models": [
+        "PL2303GB"
+      ],
       "vid": "067B",
       "pid": "23B3",
+      "driver": "ProlificSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false
     },
     {
       "id": "prolific-pl2303gt",
       "display_name": "Prolific PL2303GT",
+      "family": "Prolific",
+      "models": [
+        "PL2303GT"
+      ],
       "vid": "067B",
       "pid": "23C3",
+      "driver": "ProlificSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false
     },
     {
       "id": "prolific-pl2303gl",
       "display_name": "Prolific PL2303GL",
+      "family": "Prolific",
+      "models": [
+        "PL2303GL"
+      ],
       "vid": "067B",
       "pid": "23D3",
+      "driver": "ProlificSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false
     },
     {
       "id": "prolific-pl2303ge",
       "display_name": "Prolific PL2303GE",
+      "family": "Prolific",
+      "models": [
+        "PL2303GE"
+      ],
       "vid": "067B",
       "pid": "23E3",
+      "driver": "ProlificSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false
     },
     {
       "id": "prolific-pl2303gs",
       "display_name": "Prolific PL2303GS",
+      "family": "Prolific",
+      "models": [
+        "PL2303GS"
+      ],
       "vid": "067B",
       "pid": "23F3",
+      "driver": "ProlificSerialDriver",
+      "recognition": "driver_supported",
       "engine_supported": true,
       "rts_output": true,
-      "cts_input": true
+      "cts_input": true,
+      "tested_in_orfeusz": false
+    },
+    {
+      "id": "wch-ch343",
+      "display_name": "WCH CH343",
+      "family": "WCH",
+      "models": [
+        "CH343"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "A rögzített usb-serial-for-android 3.8.1 default prober nem tartalmazza; külön driver szükséges."
+    },
+    {
+      "id": "wch-ch9102",
+      "display_name": "WCH CH9102F / CH9102X",
+      "family": "WCH",
+      "models": [
+        "CH9102F",
+        "CH9102X"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "A rögzített könyvtár default proberében nincs driver; a pontos VID/PID revíziónként változhat."
+    },
+    {
+      "id": "wch-ch9344",
+      "display_name": "WCH CH9344",
+      "family": "WCH",
+      "models": [
+        "CH9344"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "Többportos eszköz; külön driver és portválasztás szükséges."
+    },
+    {
+      "id": "microchip-mcp2200",
+      "display_name": "Microchip MCP2200",
+      "family": "Microchip",
+      "models": [
+        "MCP2200"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "A jelenlegi soros driver könyvtár nem tartalmaz hozzá default drivert."
+    },
+    {
+      "id": "ti-tusb3410",
+      "display_name": "Texas Instruments TUSB3410",
+      "family": "Texas Instruments",
+      "models": [
+        "TUSB3410"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "A jelenlegi soros driver könyvtár nem tartalmaz hozzá default drivert."
+    },
+    {
+      "id": "asix-mcs7715",
+      "display_name": "ASIX / MosChip MCS7715",
+      "family": "ASIX / MosChip",
+      "models": [
+        "MCS7715"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "A jelenlegi soros driver könyvtár nem tartalmaz hozzá default drivert."
+    },
+    {
+      "id": "asix-mcs7720",
+      "display_name": "ASIX / MosChip MCS7720",
+      "family": "ASIX / MosChip",
+      "models": [
+        "MCS7720"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "A jelenlegi soros driver könyvtár nem tartalmaz hozzá default drivert."
+    },
+    {
+      "id": "arduino-atmega16u2",
+      "display_name": "Arduino ATmega16U2 USB-serial bridge",
+      "family": "Arduino / Microchip",
+      "models": [
+        "ATmega16U2"
+      ],
+      "vid": null,
+      "pid": null,
+      "driver": null,
+      "recognition": "candidate_only",
+      "engine_supported": false,
+      "rts_output": false,
+      "cts_input": false,
+      "tested_in_orfeusz": false,
+      "notes": "USB CDC eszköz, egyedi VID/PID-k és CDC driverprofil szükséges; nem általános UART chipprofil."
     }
   ]
 }

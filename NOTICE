@@ -1,14 +1,23 @@
 Orfeusz Gateway
 Copyright (c) 2026 Orfeusz Gateway project contributors
 
-Starting with Orfeusz Gateway version 1.10.75, the project source code is
-licensed under the GNU General Public License, version 3.0 only. See LICENSE
-and LICENSING.md for the transition scope. Versions 1.10.72–1.10.74 were
-published under their original licence terms.
+Starting with Orfeusz Gateway version 1.10.75, project-authored source code is
+licensed under the GNU General Public License, version 3.0 only (GPL-3.0-only).
+See LICENSE and LICENSING.md. Versions 1.10.72–1.10.74 were published under
+their original licence terms.
 
-Third-party components retain their own copyright notices and license terms.
-See THIRD_PARTY_LICENSES.md.
+Third-party components retain their own copyright notices and licence terms.
+See THIRD_PARTY_LICENSES.md and app/src/main/assets/THIRD_PARTY_LICENSES.txt.
+
+The Papagáj (Parrot) audio engine is project-authored source covered by
+GPL-3.0-only. It uses Android platform audio APIs and Java standard-library
+classes; the inspected source declares no additional third-party audio/DSP/
+DTMF/WSOLA/TTS library. Android TTS engines and voices supplied by the device
+remain subject to their respective provider terms.
+
+Five bundled Roger WAV assets are listed in THIRD_PARTY_LICENSES.md. Their
+authorship/licence provenance is not established by this archive and must be
+confirmed before redistribution.
 
 The Orfeusz Gateway name, OG logo, and project branding are not licensed by
-the GPL. No trademark or branding license is granted by this NOTICE.
-See TRADEMARK.md.
+the GPL. See TRADEMARK.md.
