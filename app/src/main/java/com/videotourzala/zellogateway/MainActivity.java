@@ -904,7 +904,8 @@ public class MainActivity extends Activity {
 
     private void showPermissionGuideIfNeeded() {
         if (isFinishing() || permissionGuideActive) return;
-        boolean missing = !isBatteryOptimizationIgnored() || !notificationsEnabled();
+        boolean missing = checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
+                || !isBatteryOptimizationIgnored() || !notificationsEnabled() || !hasNotificationPermission();
         if (!missing) {
             handler.postDelayed(this::showWeatherLocationPermissionOnStartup, 350L);
             return;
@@ -921,11 +922,34 @@ public class MainActivity extends Activity {
             new AlertDialog.Builder(this)
                     .setTitle(title)
                     .setMessage(tr("Az Orfeusz Gateway zavartalan működéséhez ellenőrizzük az Android engedélyeit."))
-                    .setPositiveButton(tr("KÖVETKEZŐ"), (d, w) -> showPermissionGuideStep(2))
+                    .setPositiveButton(tr("KÖVETKEZŐ"), (d, w) -> showPermissionGuideStep(1))
                     .setNegativeButton(tr("KÉSŐBB"), (d, w) -> {
                         permissionGuideActive = false;
                         handler.postDelayed(this::showWeatherLocationPermissionOnStartup, 350L);
                     })
+                    .setCancelable(false).show();
+            return;
+        }
+        if (step == 1) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                showPermissionGuideStep(2);
+                return;
+            }
+            boolean canAskSystem = !gatewayPrefs.getBoolean("microphone_permission_requested", false)
+                    || shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO);
+            new AlertDialog.Builder(this).setTitle(title)
+                    .setMessage(tr("Mikrofonengedély") + "\n\n" +
+                            tr("A mikrofonengedély szükséges a rádió hangjának rögzítéséhez és a hangátviteli funkciókhoz."))
+                    .setPositiveButton(canAskSystem ? tr("ENGEDÉLYEZÉS") : tr("BEÁLLÍTÁSOK MEGNYITÁSA"), (d, w) -> {
+                        if (canAskSystem) {
+                            gatewayPrefs.edit().putBoolean("microphone_permission_requested", true).apply();
+                            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_PAPAGAJ_AUDIO_PERMISSION);
+                        } else {
+                            permissionGuideResumeStep = 2;
+                            openAppDetailsSettings();
+                        }
+                    })
+                    .setNegativeButton(tr("KÉSŐBB"), (d, w) -> showPermissionGuideStep(2))
                     .setCancelable(false).show();
             return;
         }
@@ -7819,7 +7843,19 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_PAPAGAJ_AUDIO_PERMISSION) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (permissionGuideActive) {
+                if (!granted) {
+                    logDiagnostic("ENGEDÉLY-HIBA", "A mikrofonengedélyt az első indítási engedélyezésnél nem adták meg.");
+                    Toast.makeText(this, tr("A mikrofonengedély nélkül a hangátviteli funkciók nem működnek."), Toast.LENGTH_LONG).show();
+                } else {
+                    logDiagnostic("ENGEDÉLY", "Mikrofonengedély megadva.");
+                }
+                showPermissionGuideStep(2);
+                return;
+            }
+            if (granted) {
                 if (pendingPapagajCodeKey != null) {
                     String key = pendingPapagajCodeKey;
                     pendingPapagajCodeKey = null;
