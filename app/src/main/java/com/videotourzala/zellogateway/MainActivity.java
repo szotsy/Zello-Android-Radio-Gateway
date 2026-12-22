@@ -91,6 +91,7 @@ public class MainActivity extends Activity {
     private UsbManager usbManager;
     private VoxHoldToneEngine voxHoldToneEngine;
     private VirtuMicOutput zelloVoxVirtualMic;
+    private ZelloVoxAudioCapture zelloVoxAudioCapture;
     private CheckBox voxHoldEnabledCheck;
     private SeekBar voxHoldVolumeSeek;
     private TextView voxVolumeLabelView;
@@ -2382,21 +2383,53 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             return;
         }
         if (zelloVoxVirtualMic != null && zelloVoxVirtualMic.isRunning()) return;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            logDiagnostic("VIRTUMIC-HIBA", "A mikrofonengedély hiányzik; a rádió → Zello hangátvitel nem indítható.");
+            return;
+        }
         try {
             zelloVoxVirtualMic = new VirtuMicOutput();
             zelloVoxVirtualMic.start(this);
-            logDiagnostic("VIRTUMIC", "Virtuális mikrofon létrehozva a Zello VOX számára.");
+            zelloVoxAudioCapture = new ZelloVoxAudioCapture();
+            zelloVoxAudioCapture.start(this, zelloVoxVirtualMic, new ZelloVoxAudioCapture.Listener() {
+                @Override public void onVoiceStarted() {
+                    handler.post(() -> {
+                        if (isVoxHoldEnabled() && !papagajModeActive) {
+                            sendZelloPtt(true);
+                            logDiagnostic("RÁDIÓ→ZELLO", "Rádióhang érzékelve; Zello PTT bekapcsolva.");
+                        }
+                    });
+                }
+                @Override public void onVoiceStopped() {
+                    handler.post(() -> {
+                        if (isVoxHoldEnabled() && !papagajModeActive) {
+                            sendZelloPtt(false);
+                            logDiagnostic("RÁDIÓ→ZELLO", "Rádióhang vége; Zello PTT felengedve.");
+                        }
+                    });
+                }
+                @Override public void onError(String message) {
+                    handler.post(() -> logDiagnostic("RÁDIÓ→ZELLO-HIBA", message));
+                }
+            });
+            logDiagnostic("VIRTUMIC", "Virtuális mikrofon és rádióhang-capture elindítva.");
         } catch (Exception e) {
             stopZelloVoxVirtualMic();
-            logDiagnostic("VIRTUMIC-HIBA", "Virtuális mikrofon indítása sikertelen: " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            logDiagnostic("VIRTUMIC-HIBA", "Hangútvonal indítása sikertelen: " + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
     }
 
     private void stopZelloVoxVirtualMic() {
-        if (zelloVoxVirtualMic == null) return;
-        try { zelloVoxVirtualMic.close(); } catch (Exception ignored) { }
-        zelloVoxVirtualMic = null;
-        logDiagnostic("VIRTUMIC", "Virtuális mikrofon leállítva.");
+        if (zelloVoxAudioCapture != null) {
+            try { zelloVoxAudioCapture.stop(); } catch (Exception ignored) { }
+            zelloVoxAudioCapture = null;
+        }
+        if (zelloVoxVirtualMic != null) {
+            try { zelloVoxVirtualMic.close(); } catch (Exception ignored) { }
+            zelloVoxVirtualMic = null;
+        }
+        if (zelloPttDown) sendZelloPtt(false);
+        logDiagnostic("VIRTUMIC", "Rádióhang-capture és virtuális mikrofon leállítva.");
     }
 
     private boolean isVoxHoldEnabled() {
