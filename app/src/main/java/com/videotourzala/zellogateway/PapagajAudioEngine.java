@@ -367,9 +367,12 @@ public final class PapagajAudioEngine {
             // Keep the radio keyed for the complete sequence: opening Roger,
             // stored audio, queued TTS acknowledgement, closing Roger.
             listener.onPttRequest(true);
-            // In VOX mode this callback starts the 10 kHz pilot. Give the radio
-            // 50 ms to open its VOX before any Roger tone or stored speech.
-            if (voxMonitoring) Thread.sleep(50L);
+            // In VOX mode, first open the radio's VOX with the 10 kHz pilot,
+            // then send a strong 250 ms audible wake-up tone before Roger/audio.
+            if (voxMonitoring) {
+                Thread.sleep(50L);
+                playVoxWakeTone();
+            }
             if (repeaterEnabled) listener.onRogerRequested();
             Thread.sleep(100L);
             short[] playback = playbackSpeedEnabled ? timeStretchWsola(copy, playbackSpeedFactor) : copy;
@@ -463,6 +466,25 @@ public final class PapagajAudioEngine {
         int finalLength = Math.min(outPos + overlap, estimated);
         if (finalLength <= 0) return input;
         return Arrays.copyOf(output, finalLength);
+    }
+
+    /** 250 ms high-level 1 kHz burst to reliably open an attached radio's VOX. */
+    private void playVoxWakeTone() throws Exception {
+        final int durationMs = 250;
+        final int samples = SAMPLE_RATE * durationMs / 1000;
+        short[] tone = new short[samples];
+        final double frequency = 1000.0;
+        final double amplitude = 0.88 * Short.MAX_VALUE;
+        for (int i = 0; i < samples; i++) {
+            double envelope = Math.min(1.0, Math.min(i / 240.0, (samples - 1 - i) / 240.0));
+            tone[i] = (short) (Math.sin(2.0 * Math.PI * frequency * i / SAMPLE_RATE)
+                    * amplitude * Math.max(0.0, envelope));
+        }
+        try {
+            play(tone);
+        } finally {
+            Arrays.fill(tone, (short) 0);
+        }
     }
 
     private void play(short[] pcm) throws Exception {
