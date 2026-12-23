@@ -340,8 +340,8 @@ public class MainActivity extends Activity {
             if (!zelloMessageOutActive) zelloPlaybackSuppressedByMessageOut = false;
 
             // MESSAGE_STATE is the cross-version source of truth for incoming Zello
-            // messages. On Android < 8 there is no AudioPlaybackCallback, so normal
-            // MESSAGE_IN must key the local radio by itself (not only Echo).
+            // MESSAGE_STATE is the sole event source for incoming Zello messages
+            // and keys the local radio without system playback monitoring.
             if (!previousMessageInActive && zelloMessageInActive) {
                 rogerTriggeredForPlayback = false;
             }
@@ -460,8 +460,7 @@ public class MainActivity extends Activity {
             }
         }
     };
-    // Independent fallback: Zello MESSAGE_STATE is authoritative when the
-    // platform AudioPlaybackCallback fails to report the end of playback.
+    // Zello MESSAGE_STATE is authoritative for playback start and end.
     private final Runnable releasePlaybackRts = () -> {
         // A Handler callback may already be dequeued when removeCallbacks() is called.
         // Validate the generation and all current interlocks before touching physical RTS.
@@ -492,7 +491,6 @@ public class MainActivity extends Activity {
 
     private final Runnable releasePlaybackRtsOnMessageIdle = () -> {
         // On API 26+ keep RTS keyed while Android still reports active playback.
-        // On older Android versions activePlaybackConfigurations remains zero and
         // MESSAGE_STATE alone provides both the start and end edges.
         if (!zelloMessageInActive && !zelloMessageOutActive
                 && playbackPttActive) {
@@ -5472,10 +5470,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             logDiagnostic("ECHO-PTT", "Echo előkulcsolás: RTS aktiválva a hang indulása előtt.");
         }
         // Do not arm the pre-key timeout once playback has already been observed.
-        // AudioPlaybackCallback cancels this timeout when the Echo audio starts.
-        if (activePlaybackConfigurations == 0) {
-            schedulePlaybackRtsRelease(600L, "Echo előkulcsolás – hangindítási biztonsági időkorlát");
-        }
+        // MESSAGE_STATE is the only signal; release if the expected Echo does not follow.
+        schedulePlaybackRtsRelease(600L, "Echo előkulcsolás – hangindítási biztonsági időkorlát");
     }
 
     // Parameter means logical radio TX state, not the electrical RTS level.
@@ -5988,7 +5984,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // cancel all logical TX state. RTS cannot be driven once the adapter is gone.
         releaseZelloPttIfNeeded();
         handler.removeCallbacks(releasePlaybackRts);
-        playbackMonitoringEnabled = true;
         playbackPttActive = false;
         synchronized (portLock) {
             try { if (port != null) port.close(); } catch (Exception ignored) {}
@@ -7465,7 +7460,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         playbackGeneration++;
         scheduledReleaseGeneration = -1L;
         playbackPttActive = false;
-        activePlaybackConfigurations = 0;
         try {
             if (port != null) { synchronized (portLock) { usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow); } }
             boolean standbyLevel = rtsActiveLow;
