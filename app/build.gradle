@@ -25,13 +25,6 @@ android {
         versionName '1.11.4'
     }
 
-    applicationVariants.all { variant ->
-        variant.outputs.all { output ->
-            output.outputFileName = "Orfeusz.Gateway_v${variant.versionName}.apk"
-        }
-    }
-}
-
 tasks.register('exportVersionedDebugApk') {
     dependsOn 'assembleDebug'
     doLast {
