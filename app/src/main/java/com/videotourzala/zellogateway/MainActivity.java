@@ -1032,7 +1032,11 @@ public class MainActivity extends Activity {
         dict.put("2. A Zello alkalmazásban állítsd be a VOX Starter hangot: Beállítások → Értesítések → Bejövő üzenet. A hangfájlt előtte töltsd le az Orfeusz Gateway VOX beállításainál.", new String[]{"2. In Zello, set the VOX Starter sound under Settings → Notifications → Incoming message. First download the sound file in Orfeusz Gateway VOX settings.", "2. Stelle in Zello den VOX-Starter-Ton unter Einstellungen → Benachrichtigungen → Eingehende Nachricht ein. Lade die Audiodatei zuvor in den VOX-Einstellungen von Orfeusz Gateway herunter.", "2. В Zello выберите звук VOX Starter: Настройки → Уведомления → Входящее сообщение. Сначала скачайте аудиофайл в настройках VOX Orfeusz Gateway."});
         dict.put("3. A csengőhang hangerejét állítsd maximumra. A megerősítés után megnyitom a telefon csengőhang-hangerő paneljét. A VOX Starter ezen a hangcsatornán szólal meg.", new String[]{"3. Set ringtone volume to maximum. After confirmation, the phone’s ringtone-volume panel will open. VOX Starter uses this audio stream.", "3. Stelle die Klingeltonlautstärke auf Maximum. Nach der Bestätigung wird der Lautstärkeregler für Klingeltöne geöffnet. VOX Starter verwendet diesen Audiokanal.", "3. Установите максимальную громкость звонка. После подтверждения откроется панель громкости звонка. VOX Starter воспроизводится через этот аудиоканал."});
         dict.put("4. Az értesítések hangját NÉMÍTSD EL, hogy más alkalmazások értesítései ne indítsanak véletlenül rádióadást. A Zello bejövő üzenethez kiválasztott VOX Starter hang maradjon beállítva.", new String[]{"4. MUTE notification sounds so notifications from other apps cannot accidentally trigger radio transmission. Keep the selected VOX Starter sound enabled for incoming Zello messages.", "4. SCHALTE Benachrichtigungstöne STUMM, damit Meldungen anderer Apps nicht versehentlich eine Funkübertragung auslösen. Der für eingehende Zello-Nachrichten ausgewählte VOX-Starter-Ton muss aktiviert bleiben.", "4. ОТКЛЮЧИТЕ звуки уведомлений, чтобы уведомления других приложений случайно не запускали передачу по радио. Для входящих сообщений Zello звук VOX Starter должен остаться включённым."});
-        dict.put("5. Ellenőrizd a Zello VOX érzékenységét, aktiválási idejét és elengedési idejét. A rádió saját VOX funkcióját is kapcsold be. A Gateway a Zello → rádió irányban egy nem hallható adásfenntartó jelet használ; a rádió → Zello irány indítását a Zello saját VOX-a végzi.", new String[]{"5. Check Zello VOX sensitivity, activation time and release time. Also enable the radio’s own VOX. OG uses a 10 kHz pilot from Zello to radio; the radio-to-Zello direction is triggered by Zello’s own VOX.", "5. Prüfe Empfindlichkeit, Aktivierungszeit und Haltezeit der Zello-VOX. Aktiviere auch die VOX-Funktion des Funkgeräts. OG verwendet von Zello zum Funkgerät einen 10-kHz-Pilotton; die Gegenrichtung wird durch die Zello-eigene VOX ausgelöst.", "5. Проверьте чувствительность VOX Zello, время срабатывания и отпускания. Также включите VOX самой радиостанции. OG использует пилот-сигнал 10 кГц от Zello к радио; направление радио → Zello запускается собственной VOX-функцией Zello."});
+        dict.put("5. Ellenőrizd a Zello VOX érzékenységét, aktiválási idejét és elengedési idejét. A rádió saját VOX funkcióját is kapcsold be. A Gateway a Zello → rádió irányban egy nem hallható adásfenntartó jelet használ; a rádió → Zello irány indítását a Zello saját VOX-a végzi.", new String[]{"5. Check Zello VOX sensitivity, activation time and release time. Also enable the radio’s own VOX. The Gateway uses a quiet hold signal from Zello to radio; the radio-to-Zello direction is triggered by Zello’s own VOX.", "5. Prüfe Empfindlichkeit, Aktivierungszeit und Haltezeit der Zello-VOX. Aktiviere auch die VOX-Funktion des Funkgeräts. Das Gateway verwendet von Zello zum Funkgerät ein unauffälliges Haltesignal; die Gegenrichtung wird durch die Zello-eigene VOX ausgelöst.", "5. Проверьте чувствительность VOX Zello, время срабатывания и отпускания. Также включите VOX самой радиостанции. Gateway использует незаметный сигнал удержания от Zello к радиостанции; направление радио → Zello запускается собственной VOX-функцией Zello."});
+        dict.put("Pilotjel teszt indítása", new String[]{"Start pilot test", "Pilottest starten", "Запустить тест сигнала"});
+        dict.put("Pilotjel teszt leállítása", new String[]{"Stop pilot test", "Pilottest stoppen", "Остановить тест сигнала"});
+        dict.put("Emeld a hangerőt addig, amíg a rádió VOX-a bekapcsol. Ezután lassan vedd vissza: amikor elenged, kissé emeld vissza. A cél a legalacsonyabb stabil szint.", new String[]{"Raise the level until the radio VOX opens. Then slowly lower it; when the radio releases, raise it slightly. Aim for the lowest stable level.", "Erhöhe den Pegel, bis die Funk-VOX öffnet. Verringere ihn dann langsam. Sobald die Funk-VOX schließt, erhöhe ihn leicht. Ziel ist der niedrigste stabile Pegel.", "Увеличивайте уровень, пока VOX радиостанции не откроется. Затем медленно уменьшайте его; когда передача прекратится, немного увеличьте. Цель — минимальный стабильный уровень."});
+        dict.put("A pilotjel-teszt nem indítható el.", new String[]{"The pilot test could not be started.", "Der Pilottest konnte nicht gestartet werden.", "Не удалось запустить тест сигнала."});
         dict.put("Mégse", new String[]{"Cancel", "Abbrechen", "Отмена"});
         dict.put("Értettem, bekapcsolás", new String[]{"Understood, enable", "Verstanden, aktivieren", "Понятно, включить"});
         dict.put("Időjárás-bemondás", new String[]{"Weather announcement", "Wetteransage", "Объявление погоды"});
@@ -2428,7 +2432,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             boolean alreadyPlaying = voxHoldToneEngine.isPlaying();
             voxHoldToneEngine.start();
             if (!alreadyPlaying && voxHoldToneEngine.isPlaying())
-                logDiagnostic("VOX-HOLD", "10 kHz pilot elindítva: " + reason);
+                logDiagnostic("VOX-HOLD", "Pilot elindítva: " + reason);
         } catch (Exception e) {
             logDiagnostic("VOX-HOLD-HIBA", "Pilot indítási hiba: " + e.getMessage());
         }
@@ -2438,7 +2442,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (voxHoldToneEngine == null || voxPilotTestActive) return;
         boolean wasPlaying = voxHoldToneEngine.isPlaying();
         voxHoldToneEngine.stop();
-        if (wasPlaying) logDiagnostic("VOX-HOLD", "10 kHz pilot leállítva: " + reason);
+        if (wasPlaying) logDiagnostic("VOX-HOLD", "Pilot leállítva: " + reason);
     }
 
     private void updatePapagajState(String state) {
@@ -5531,7 +5535,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             return;
         }
         // VOX mode delegates radio keying to the radio's own VOX circuit.
-        // The 10 kHz hold tone is mixed as a separate STREAM_MUSIC track.
+        // The hold tone is mixed as a separate STREAM_MUSIC track.
         if (isVoxHoldEnabled()) {
             markRadioTxActivity(reason + " (VOX mód; USB-UART PTT kihagyva)", radioTx);
             if (radioTx) startVoxHoldTone(reason);
