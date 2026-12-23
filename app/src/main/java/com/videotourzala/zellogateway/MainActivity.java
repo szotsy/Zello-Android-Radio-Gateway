@@ -298,6 +298,7 @@ public class MainActivity extends Activity {
             zelloMessageStateSeen = true;
             zelloMessageInActive = intent.getBooleanExtra("MESSAGE_IN", false);
             zelloMessageOutActive = intent.getBooleanExtra("MESSAGE_OUT", false);
+            updateZelloConnectionStatus(zelloConnectionStatusView);
             String contact = intent.getStringExtra("CONTACT_NAME");
             if (contact == null || contact.trim().isEmpty()) {
                 contact = intent.getStringExtra("CONTACT_DISPLAY_NAME");
@@ -2501,17 +2502,20 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 || isPackageEnabled("com.pttsdk")
                 || isPackageEnabled("com.zello.client")
                 || isPackageEnabled("com.zello.ptt");
-        String label = installed ? tr("ZELLO TELEPÍTVE") : tr("ZELLO NINCS TELEPÍTVE");
+        boolean active = zelloPttDown || zelloMessageInActive || zelloMessageOutActive;
+        String label = !installed ? tr("ZELLO NINCS TELEPÍTVE")
+                : (active ? tr("ZELLO ADÁS AKTÍV") : tr("ZELLO KÉSZENLÉT"));
         view.setText("📻  " + label);
         view.setContentDescription(label);
-        if (installed) styleOutlinedActionButton(view);
-        else styleActionButton(view, Color.rgb(133, 48, 54), Color.rgb(210, 91, 99));
+        if (!installed) styleActionButton(view, Color.rgb(133, 48, 54), Color.rgb(210, 91, 99));
+        else if (active) styleActionButton(view, Color.rgb(24, 105, 55), Color.rgb(83, 205, 125));
+        else styleOutlinedActionButton(view);
         if (radioAudioDisplay != null) {
             radioAudioDisplay.setText(label);
-            radioAudioDisplay.setTextColor(Color.WHITE);
+            radioAudioDisplay.setTextColor(active && installed ? Color.rgb(8, 30, 12) : Color.WHITE);
             radioAudioDisplay.setBackground(adapterBadgeBackground(
-                    installed ? Color.rgb(25, 29, 33) : Color.rgb(110, 30, 34),
-                    installed ? Color.rgb(90, 100, 110) : Color.rgb(210, 75, 80),
+                    !installed ? Color.rgb(110, 30, 34) : (active ? Color.rgb(35, 100, 52) : Color.rgb(25, 29, 33)),
+                    !installed ? Color.rgb(210, 75, 80) : (active ? Color.rgb(83, 205, 125) : Color.rgb(90, 100, 110)),
                     dp(12), dp(2)));
         }
     }
@@ -2942,7 +2946,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         radioRoot.addView(header);
 
         radioAudioDisplay = new TextView(this);
-        radioAudioDisplay.setText(tr("VÁRAKOZÁS A HANGRA"));
+        radioAudioDisplay.setText(tr("ZELLO KÉSZENLÉT"));
         radioAudioDisplay.setTextColor(Color.WHITE);
         radioAudioDisplay.setTextSize(22); radioAudioDisplay.setGravity(Gravity.CENTER);
         radioAudioDisplay.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -7368,6 +7372,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         try {
             sendBroadcast(new Intent(action));
             zelloPttDown = down;
+            updateZelloConnectionStatus(zelloConnectionStatusView);
             markRadioTxActivity(down ? "CTS által indított Zello PTT kezdete" : "CTS által indított Zello PTT vége", down);
             zelloStatus.setText(tr("Zello PTT teszt: elküldve → ") + action
                     + "\nEz csak a broadcast elküldését jelzi, Zello-visszaigazolást nem.");
