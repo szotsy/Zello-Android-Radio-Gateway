@@ -284,6 +284,9 @@ public class MainActivity extends Activity {
     private Button rtsButton;
     private TextView zelloStatus;
     private boolean zelloPttDown = false;
+    // Monotonic timing probes for the four gateway control paths.
+    private long zelloMessageInStartedElapsed = 0L;
+    private long ctsAcceptedEdgeElapsed = 0L;
     // Zello MESSAGE_STATE is the authoritative message-direction/contact hint.
     // Echo is intentionally NOT filtered: its playback must still key radio RTS.
     private static final String ACTION_ZELLO_MESSAGE_STATE = "com.loudtalks.MESSAGE_STATE";
@@ -300,6 +303,11 @@ public class MainActivity extends Activity {
             boolean previousMessageOutActive = zelloMessageOutActive;
             zelloMessageStateSeen = true;
             zelloMessageInActive = intent.getBooleanExtra("MESSAGE_IN", false);
+            if (!previousMessageInActive && zelloMessageInActive) {
+                zelloMessageInStartedElapsed = SystemClock.elapsedRealtime();
+            } else if (previousMessageInActive && !zelloMessageInActive) {
+                zelloMessageInStartedElapsed = 0L;
+            }
             zelloMessageOutActive = intent.getBooleanExtra("MESSAGE_OUT", false);
             String contact = intent.getStringExtra("CONTACT_NAME");
             if (contact == null || contact.trim().isEmpty()) {
@@ -740,6 +748,7 @@ public class MainActivity extends Activity {
                 pendingCts = null;
                 changed = true;
                 changeCount++;
+                ctsAcceptedEdgeElapsed = SystemClock.elapsedRealtime();
                 boolean nextReceive = receiveOnHigh ? ctsLevel : !ctsLevel;
                 logDiagnostic("CTS", "CTS-szintváltás: " + bit(ctsLevel)
                         + " | rádióvétel=" + (nextReceive ? "AKTÍV" : "KÉSZENLÉT"));
@@ -5750,6 +5759,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     // Parameter means logical radio TX state, not the electrical RTS level.
     private void setRtsFromPlayback(boolean radioTx, String reason) {
+        if (radioTx && zelloMessageInStartedElapsed > 0L) {
+            long elapsed = Math.max(0L, SystemClock.elapsedRealtime() - zelloMessageInStartedElapsed);
+            logDiagnostic("IDŐZÍTÉS", "Zello MESSAGE_IN → RTS-aktiválási kérés: " + elapsed + " ms; " + reason);
+            zelloMessageInStartedElapsed = 0L;
+        }
         if (radioTx && scheduledStandbyActive) {
             logDiagnostic("IDŐZÍTŐ", "Adás tiltva: a Gateway időzített üzemszünetben van.");
             return;
@@ -5775,7 +5789,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     boolean electricalHigh = radioTx ? !rtsActiveLow : rtsActiveLow;
                     logDiagnostic("RTS-PARANCS", "PTT=" + (radioTx ? "TX" : "RX")
                             + "; RTS=" + (electricalHigh ? "HIGH" : "LOW") + "; ok=" + reason);
+                    long rtsCommandStarted = SystemClock.elapsedRealtime();
                     usbUartEngine.setPtt(activeUartBackend, port, radioTx, rtsActiveLow);
+                    long rtsCommandElapsed = Math.max(0L, SystemClock.elapsedRealtime() - rtsCommandStarted);
+                    logDiagnostic("IDŐZÍTÉS", "RTS UART-parancs végrehajtási ideje: " + rtsCommandElapsed + " ms; PTT=" + (radioTx ? "TX" : "RX"));
                     rts = electricalHigh;
                 }
             }
@@ -7643,6 +7660,12 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private void sendZelloPtt(boolean down) {
+        long pttRequestStarted = SystemClock.elapsedRealtime();
+        if (down && ctsAcceptedEdgeElapsed > 0L) {
+            long ctsToPtt = Math.max(0L, pttRequestStarted - ctsAcceptedEdgeElapsed);
+            logDiagnostic("IDŐZÍTÉS", "Elfogadott CTS-él → Zello PTT broadcast-kérés: " + ctsToPtt + " ms");
+            ctsAcceptedEdgeElapsed = 0L;
+        }
         if (down && scheduledStandbyActive) {
             logDiagnostic("IDŐZÍTŐ", "Zello PTT tiltva: időzített üzemszünet aktív.");
             return;
@@ -7652,6 +7675,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         try {
             sendBroadcast(new Intent(action));
             zelloPttDown = down;
+            long localTransitionElapsed = Math.max(0L, SystemClock.elapsedRealtime() - pttRequestStarted);
+            logDiagnostic("IDŐZÍTÉS", "Zello PTT " + (down ? "lenyomás" : "elengedés")
+                    + " broadcast elküldésétől a helyi állapotfrissítésig: " + localTransitionElapsed + " ms");
             markRadioTxActivity(down ? "CTS által indított Zello PTT kezdete" : "CTS által indított Zello PTT vége", down);
             zelloStatus.setText(tr("Zello PTT teszt: elküldve → ") + action
                     + "\nEz csak a broadcast elküldését jelzi, Zello-visszaigazolást nem.");
