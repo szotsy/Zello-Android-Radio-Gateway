@@ -5,6 +5,8 @@ import android.app.PendingIntent;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.media.AudioManager;
+import android.media.AudioDeviceInfo;
+import android.media.AudioDeviceCallback;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
 import android.media.AudioAttributes;
@@ -200,6 +202,7 @@ public class MainActivity extends Activity {
     private volatile long lastRemoteTtsEventWallMs = 0L;
 
     private TextView status;
+    private AudioDeviceCallback voxHeadsetDeviceCallback;
     private TextView uptimeView;
     private Button zelloConnectionStatusView;
     private Button papagajModeButton;
@@ -866,6 +869,7 @@ public class MainActivity extends Activity {
                 new IntentFilter(ACTION_GATEWAY_SCHEDULE_STATE), false);
         usbReceiverRegistered = true;
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+        registerVoxHeadsetDeviceCallback();
         buildUi();
         // Always start the first-run permission flow after the UI is ready.
         // Do not depend on the optional DND reminder or another dialog.
@@ -2398,6 +2402,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         refreshModeDependentUi();
         updateButtons();
+        updateVoxHeadsetStatus();
     }
 
     private boolean isVoxHoldEnabled() {
@@ -7846,7 +7851,51 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (rtsButton != null) rtsButton.setEnabled(enabled);
     }
 
+    private void registerVoxHeadsetDeviceCallback() {
+        if (audioManager == null || Build.VERSION.SDK_INT < 23) return;
+        voxHeadsetDeviceCallback = new AudioDeviceCallback() {
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] addedDevices) {
+                updateVoxHeadsetStatus();
+            }
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removedDevices) {
+                updateVoxHeadsetStatus();
+            }
+        };
+        audioManager.registerAudioDeviceCallback(voxHeadsetDeviceCallback, handler);
+    }
+
+    private boolean isWirelessHeadsetInputConnected() {
+        if (audioManager == null || Build.VERSION.SDK_INT < 23) return false;
+        AudioDeviceInfo[] inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS);
+        for (AudioDeviceInfo device : inputs) {
+            if (!device.isSource()) continue;
+            int type = device.getType();
+            // Bluetooth SCO and BLE headset microphone input.
+            if (type == 7 || (Build.VERSION.SDK_INT >= 31 && type == 26)) return true;
+        }
+        return false;
+    }
+
+    private void updateVoxHeadsetStatus() {
+        if (status == null || !isVoxHoldEnabled()) return;
+        boolean connected = isWirelessHeadsetInputConnected();
+        status.setText(connected
+                ? "● " + tr("VOX kábel csatlakoztatva")
+                : "● " + tr("VOX kábel nem érzékelhető"));
+        applyMainIndicatorStyle(status);
+        status.setTextColor(connected
+                ? Color.rgb(100, 220, 140)
+                : Color.rgb(255, 145, 145));
+        setStatusPanelBackground(status,
+                connected ? Color.rgb(23, 62, 36) : Color.rgb(67, 25, 28),
+                connected ? Color.rgb(91, 174, 88) : Color.rgb(190, 65, 65));
+    }
+
     private void setStatus(String message) {
+        if (isVoxHoldEnabled()) {
+            updateVoxHeadsetStatus();
+            return;
+        }
         if (status != null) {
             boolean connected = port != null && usbConnection != null
                     && message != null && (message.toLowerCase(java.util.Locale.ROOT).contains("connected")
@@ -8105,6 +8154,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         handler.removeCallbacks(usbReconnectWatchdog);
         handler.removeCallbacks(hostHealthWatchdog);
         handler.removeCallbacks(hostPingRelease);
+        if (audioManager != null && voxHeadsetDeviceCallback != null && Build.VERSION.SDK_INT >= 23) {
+            try { audioManager.unregisterAudioDeviceCallback(voxHeadsetDeviceCallback); } catch (Exception ignored) { }
+            voxHeadsetDeviceCallback = null;
+        }
         try { unregisterReceiver(updateDownloadReceiver); } catch (Exception ignored) {}
         try { unregisterReceiver(permissionReceiver); } catch (Exception ignored) {}
         try { unregisterReceiver(zelloMessageStateReceiver); } catch (Exception ignored) {}
