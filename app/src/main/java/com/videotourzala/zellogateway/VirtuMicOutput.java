@@ -169,7 +169,17 @@ public final class VirtuMicOutput implements AutoCloseable {
                 || offset > samples.length || length > samples.length - offset) {
             throw new IllegalArgumentException("Invalid PCM buffer range.");
         }
-        return activeTrack.write(samples, offset, length, AudioTrack.WRITE_BLOCKING);
+        int written = 0;
+        while (written < length) {
+            int count = activeTrack.write(
+                    samples, offset + written, length - written, AudioTrack.WRITE_BLOCKING);
+            if (count < 0) return count;
+            if (count == 0) {
+                throw new IllegalStateException("VirtuMic AudioTrack nem fogadott PCM-adatot.");
+            }
+            written += count;
+        }
+        return written;
     }
 
     public boolean isRunning() {
