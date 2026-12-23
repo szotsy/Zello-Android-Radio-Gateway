@@ -1,0 +1,32 @@
+name: Format existing GitHub Release notes
+
+on:
+  push:
+    paths:
+      - 'scripts/format-existing-release-notes.trigger'
+
+permissions:
+  contents: write
+
+jobs:
+  format-release-notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Set up GitHub CLI
+        run: |
+          gh --version
+
+      - name: Format all published release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PYTHONPATH: scripts
+        run: python3 scripts/format_existing_release_notes.py

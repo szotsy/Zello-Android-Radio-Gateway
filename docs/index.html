@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Orfeusz Gateway – Androidos Zello–rádió gateway és papagáj átjátszó. Zello és hagyományos rádió összekapcsolása, valamint internet nélküli rádiós továbbítás Papagáj üzemmódban.">
+
+  <meta name="theme-color" content="#171717">
+
+  <meta name="robots" content="index,follow">
+<link rel="canonical" href="https://szotsy.github.io/Zello-Android-Radio-Gateway/">
+<link rel="alternate" hreflang="hu" href="https://szotsy.github.io/Zello-Android-Radio-Gateway/">
+<link rel="alternate" hreflang="en" href="https://szotsy.github.io/Zello-Android-Radio-Gateway/index-en.html">
+<link rel="alternate" hreflang="x-default" href="https://szotsy.github.io/Zello-Android-Radio-Gateway/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Orfeusz Gateway">
+<meta property="og:locale" content="hu_HU">
+<meta property="og:title" content="Orfeusz Gateway – Androidos Zello-rádió gateway és papagáj átjátszó">
+<meta property="og:description" content="Orfeusz Gateway – Androidos Zello–rádió gateway és papagáj átjátszó. Zello és hagyományos rádió összekapcsolása, valamint internet nélküli rádiós továbbítás Papagáj üzemmódban.">
+<meta property="og:url" content="https://szotsy.github.io/Zello-Android-Radio-Gateway/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Orfeusz Gateway – Androidos Zello-rádió gateway és papagáj átjátszó">
+<meta name="twitter:description" content="Orfeusz Gateway – Androidos Zello–rádió gateway és papagáj átjátszó. Zello és hagyományos rádió összekapcsolása, valamint internet nélküli rádiós továbbítás Papagáj üzemmódban.">
+<title>Orfeusz Gateway – Androidos Zello-rádió gateway és papagáj átjátszó</title>
+  <style>
+    :root{color-scheme:dark;--bg:#111;--panel:#1b1b1b;--line:#303030;--text:#f3f3f3;--muted:#b7b7b7;--orange:#f36c21}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+    a{color:#ff9a62;text-decoration:none}a:hover{text-decoration:underline}.wrap{width:min(1050px,92%);margin:auto}
+    header{padding:26px 0 12px}.brand{font-weight:800;letter-spacing:.04em;color:#fff;font-size:1.1rem}
+    .hero{padding:28px 0 38px}.hero>img{display:block;width:100%;height:auto;border-radius:14px;border:1px solid var(--line)}
+    h1{font-size:clamp(2rem,5vw,3.6rem);line-height:1.08;margin:26px 0 12px}h1 span{color:var(--orange)}
+    .lead{font-size:1.2rem;color:#ddd;max-width:780px}.actions{display:flex;flex-wrap:wrap;gap:12px;margin:24px 0}
+    .btn{display:inline-block;padding:11px 18px;border-radius:8px;background:var(--orange);color:#111;font-weight:750}
+    .btn.secondary{background:#292929;color:#fff;border:1px solid #444}
+    .download-panel{margin:24px 0 18px;padding:22px;border:1px solid #8b431f;border-radius:14px;background:linear-gradient(135deg,#2a1b14,#1b1b1b);box-shadow:0 12px 34px #0006}
+    .download-kicker{margin:0 0 5px;color:#ffad7e;font-size:.82rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase}
+    .download-panel h2{margin:0 0 8px;font-size:clamp(1.35rem,3vw,1.8rem)}
+    .download-panel p{margin:7px 0;color:#e2e2e2}
+    .download-primary{display:inline-flex;align-items:center;justify-content:center;gap:10px;margin:12px 0 5px;padding:15px 24px;border:1px solid #ff9a62;border-radius:10px;background:var(--orange);color:#111;font-size:1.08rem;font-weight:850;box-shadow:0 5px 18px #f36c2140}
+    .download-primary:hover{background:#ff8a45;text-decoration:none;transform:translateY(-1px)}
+    .download-meta{display:flex;flex-wrap:wrap;gap:9px 18px;margin-top:12px;color:#c8c8c8;font-size:.92rem}
+    .download-links{margin-top:9px;font-size:.93rem}
+    @media(max-width:600px){.download-primary{display:flex;width:100%;text-align:center}.download-panel{padding:17px}}
+    .network-hub{margin:26px 0 30px;padding:22px;border:1px solid #8b431f;border-radius:14px;background:linear-gradient(135deg,#2a1b14,#1b1b1b)}.network-hub h2{margin:0 0 10px}.network-hub p{color:#e2e2e2}.network-hub .channel-link{display:inline-flex;align-items:center;justify-content:center;margin:8px 0 16px;padding:12px 18px;border-radius:9px;background:var(--orange);color:#111;font-weight:800}.channel-player{width:100%;height:180px;border:1px solid #444;border-radius:10px;background:#080808}
+    .badges{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:20px 0}.badges img{display:block;width:auto;max-width:100%;height:28px;flex:0 0 auto;border:0;border-radius:0}
+    section{padding:30px 0;border-top:1px solid var(--line)}h2{font-size:1.65rem;margin:0 0 14px}p{color:#ddd}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
+    .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+    .gallery img{width:100%;height:auto;border-radius:9px;border:1px solid var(--line)}
+    .note{border-left:3px solid var(--orange);padding:10px 15px;background:#1b1b1b;color:#ddd}
+    footer{padding:28px 0 45px;color:var(--muted);font-size:.92rem}
+    .site-header{display:flex;align-items:center;justify-content:space-between;gap:16px}
+    .language-switch{display:flex;gap:6px;padding:4px;border:1px solid var(--line);border-radius:999px;background:#1b1b1b}
+    .lang-button{min-width:48px;padding:7px 13px;border:0;border-radius:999px;background:transparent;color:var(--muted);font:700 14px system-ui;cursor:pointer}
+    .lang-button.active{background:var(--orange);color:#111}
+    [hidden]{display:none!important}
+    @media(max-width:600px){.hero{padding-top:12px}.actions .btn{width:100%;text-align:center}}
+  </style>
+  <script type="application/ld+json" id="software-metadata">
+  {
+    "@context":"https://schema.org",
+    "@type":"SoftwareApplication",
+    "name":"Orfeusz Gateway",
+    "applicationCategory":"CommunicationApplication",
+    "operatingSystem":"Android",
+    "description":"Orfeusz Gateway – Androidos Zello–rádió gateway és papagáj átjátszó. Zello és hagyományos rádió összekapcsolása, valamint internet nélküli rádiós továbbítás Papagáj üzemmódban.",
+    
+    "url":"https://szotsy.github.io/Zello-Android-Radio-Gateway/",
+    "downloadUrl":"https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest/download/Orfeusz.Gateway.apk",
+    "codeRepository":"https://github.com/szotsy/Zello-Android-Radio-Gateway"
+  }
+  </script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="brand" href="./">ORFEUSZ GATEWAY</a>
+      <nav class="language-switch" aria-label="Language selector">
+        <a class="lang-button active" href="./" lang="hu" aria-current="page">HU</a>
+        <a class="lang-button" href="./index-en.html" lang="en" hreflang="en">EN</a>
+      </nav>
+    </header>
+    <div id="content-hu">
+    <main>
+      <div class="hero">
+        <img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Orfeuszbanner.png" alt="Orfeusz Gateway – Android, Zello és rádió">
+        <h1>Orfeusz <span>Gateway</span></h1>
+        <p class="lead">Android-alapú, kétirányú Zello–rádió kapuállomás. Összekapcsolja a hagyományos rádióforgalmat a Zello-hálózattal – külön laptop vagy asztali számítógép nélkül.</p>
+        <p class="notice"><strong>Fontos üzemi szabály:</strong> a gateway-t futtató Android-eszközön mindig legyen bekapcsolva a <strong>Ne zavarjanak</strong> mód. Enélkül a telefon értesítési hangjai is kimehetnek rádióadásba.</p>
+        <p class="notice"><strong>Rádiófrekvenciák használata – mindenki saját felelősségére!</strong> A felhasználó felelőssége, hogy az adott országban jogszerűen használható rádiófrekvenciákat és frekvenciasávokat válassza. Üzembe helyezés és adás előtt mindenki tájékozódjon a helyi frekvenciaszabályozásról, az engedélyezési és készülékhasználati feltételekről, valamint az esetleges teljesítménykorlátozásokról. Kétség esetén kérjen tájékoztatást az illetékes hírközlési hatóságtól.</p>
+        <div class="actions">
+          <a class="btn secondary" href="https://github.com/szotsy/Zello-Android-Radio-Gateway">GitHub-projekt megnyitása</a>
+          <a class="btn secondary" href="./wiring.html">Bekötési útmutató</a>
+          <a class="btn secondary" href="./usb-uart-compatibility.html">USB–UART kompatibilitás</a>
+          <a class="btn" href="./start-here.html">Első indítás – 5 lépésben</a>
+          <a class="btn secondary" href="./remote.html">OG Remote – távoli felügyelet</a>
+        </div>
+        <section class="download-panel" aria-labelledby="download-title">
+          <p class="download-kicker">Hivatalos letöltés · mindig a legfrissebb stabil kiadás</p>
+          <h2 id="download-title">Orfeusz Gateway <span id="download-version">Verzió betöltése…</span></h2>
+          <p>Azonnali APK-letöltés Android telefonra. Nincs szükség regisztrációra vagy GitHub-fiókra.</p>
+          <a class="download-primary" href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest/download/Orfeusz.Gateway.apk" aria-label="Orfeusz Gateway legfrissebb stabil APK letöltése">⬇ APK LETÖLTÉSE</a>
+          <div class="download-meta"><span>Verzió: <strong id="download-version-meta">Betöltés…</strong></span><span id="download-version-code-wrap" hidden>Version Code: <strong id="download-version-code"></strong></span><span id="download-file-size-wrap" hidden>Fájlméret: <strong id="download-file-size"></strong></span><span>Minimum: <strong>Android 6.0</strong></span><span>Összes APK-letöltés: <strong id="total-apk-downloads">Betöltés…</strong></span></div>
+          <p class="download-links"><a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases">Korábbi verziók és kiadási megjegyzések</a> · <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/blob/main/README_HU.md#letöltés-és-telepítés">Telepítési útmutató</a></p>
+        <section class="network-hub" id="orfeusz-network">
+          <h2>Orfeusz Gateway – központi kapuhálózat</h2>
+          <p>Az <strong>Orfeusz Gateway</strong> Zello-csatorna a rendszer központi gyűjtőpontja: a különböző helyszíneken működő Orfeusz Gateway kapuk ezen a közös csatornán keresztül kapcsolódhatnak egymáshoz. Így a csatlakoztatott kapuk rádiós forgalma a hálózat többi résztvevője számára is elérhetővé válhat.</p>
+          <p><strong>Bármely Orfeusz Gateway üzemeltető kérheti a csatlakozást.</strong> A kapu csatlakoztatása és beszédjogának engedélyezése moderátori jóváhagyáshoz kötött. A csatorna nyilvánosan hallgatható a Zello felületén.</p>
+          <a class="channel-link" href="https://zello.com/orfeuszgateway" target="_blank" rel="noopener noreferrer">Orfeusz Gateway csatorna megnyitása ↗</a>
+          <div class="test-channel" style="margin-top:18px;padding:18px;border:1px solid #555;border-radius:12px;background:#171717">
+            <h3 style="margin:0 0 8px;color:var(--orange)">Először teszteld – csak utána csatlakozz az éles hálózathoz!</h3>
+            <p>Az első éles használat előtt bárki szabadon kipróbálhatja a saját Orfeusz Gateway rendszerét a tesztcsatornán. Ellenőrizd a hangátvitelt és a működés stabilitását; ha minden megfelelően működik, ezután csatlakozz az éles Orfeusz Gateway gyűjtőcsatornához.</p>
+            <a class="channel-link" href="https://on.zello.com/z8gvxxs" target="_blank" rel="noopener noreferrer">Orfeusz Gateway tesztcsatorna megnyitása ↗</a>
+          </div>
+          <div style="margin-top:16px;padding:16px 18px;border:1px solid #444;border-radius:12px;background:#171717">
+            <h3 style="margin:0 0 8px;color:var(--orange)">Nem kötelező az Orfeusz Gateway közös csatornáját használnod</h3>
+            <p>Saját Zello-csatornát is létrehozhatsz, akár egy kisebb, zárt vagy helyi közösség számára. Az Orfeusz Gateway nem kötődik kizárólag a központi OG-csatornához: a saját csatornádat használhatod a saját rádiós rendszeredhez és közösségedhez.</p>
+          </div>
+        </section>
+        </section>
+        <div class="badges">
+          <img src="https://img.shields.io/badge/ANDROID-3D3D3D?style=for-the-badge&logo=android&logoColor=white" alt="Android">
+          <img src="https://img.shields.io/badge/ZELLO-F36C21?style=for-the-badge" alt="Zello">
+          <img src="https://img.shields.io/badge/RADIO_GATEWAY-171717?style=for-the-badge" alt="Radio Gateway">
+          <img src="https://img.shields.io/badge/RELEASE-STABLE-F36C21?style=for-the-badge" alt="Stabil kiadás">
+        </div>
+      </div>
+
+      <section>
+        <h2>Hogyan működik?</h2>
+        <div class="grid">
+          <article class="card"><h3>Rádió → Zello</h3><p>A csatlakoztatott hagyományos rádión vett hang továbbítható a Zello-csoport felhasználói felé.</p></article>
+          <article class="card"><h3>Zello → rádió</h3><p>A Zello felől érkező hang a kapuállomáson keresztül, a csatlakoztatott rádió segítségével továbbítható a közeli rádiókra.</p></article>
+          <article class="card"><h3>Rádió → rádió (Papagáj üzemmód)</h3><p>A Gateway internet nélkül is működhet: veszi a rádiós adást, majd visszajátssza azt. Egy kedvező helyre telepített kapuállomás segíthet áthidalni a dombok, hegyek vagy épületek okozta vételi árnyékokat.</p></article>
+          <article class="card"><h3>Mobil kialakítás</h3><p>Az Androidos telefon futtatja a gateway alkalmazást. Nincs szükség külön PC-re; tápellátás és internetkapcsolat továbbra is szükséges.</p></article>
+        </div>
+      </section>
+
+      <section id="parrot-mode">
+        <h2>Papagáj üzemmód – rádiós továbbítás internet nélkül</h2>
+        <div class="card">
+          <p>Papagáj módban a Gateway veszi a rádiós adást, majd visszasugározza azt internet és Zello nélkül. Egy megfelelő helyre telepített állomás segíthet áthidalni a terep vagy épületek okozta vételi árnyékokat.</p>
+          <p class="note">A tényleges lefedettség a telepítési helytől, az antennától, a rádiótól és a terepviszonyoktól függ.</p>
+        </div>
+      </section>
+
+      <section>
+        <h2>Android-verzió kompatibilitás</h2>
+        <div class="card">
+          <p><strong>Minimálisan támogatott Android-verzió: Android 6.0 (Marshmallow, API 23).</strong></p>
+          <p>A forrásprojekt beállítása alapján az alkalmazás Android 6.0-tól újabb Android-verziókon is telepíthető. Az Android 11-től érvényes csomagláthatósági szabályokat a projekt kezeli; ezek a régebbi rendszerek működését nem korlátozzák.</p>
+          <p>A minimális verzió a projekt konfigurációját jelöli, nem jelenti azt, hogy minden Android-verzió és készülék külön tesztelve lett.</p>
+        </div>
+      </section>
+      <section id="continuous-operation">
+        <h2>Folyamatos üzem – tápellátás</h2>
+        <div class="card">
+          <p>Hosszú távú használatnál érdemes bekapcsolni az Android-eszköz akkumulátorvédelmét, és 80%-os töltési korlátot beállítani, ha a készülék támogatja.</p>
+          <p>Ha az USB–UART adapter mellett tölteni is szeretnéd a telefont, USB-C OTG hubra van szükség PD pass-through töltéssel. Micro-USB-s készülékhez töltőbemenetes OTG Y-kábel használható. Vásárlás előtt ellenőrizd, hogy a telefon és az adapter is támogatja-e az egyidejű adatkapcsolatot és töltést.</p>
+        </div>
+      </section>
+      <section>
+        <h2>Rádiókompatibilitás és szükséges hardver</h2>
+        <p>Az Orfeusz Gateway többféle rádióval használható, ha a hang- és vezérlőcsatlakozások megfelelően illeszkednek.</p>
+        <ul>
+          <li><strong>Hagyományos UART/CTS–RTS mód:</strong> rádióinterfész és kompatibilis USB–UART adapter szükséges.</li>
+          <li><strong>Zello VOX mód:</strong> az 1.11.3-as pre-release tesztverzióban USB–UART adapter nélkül, egy megfelelő audio-kábellel is kipróbálható.</li>
+        </ul>
+        <p class="note">A VOX jelenleg tesztfunkció, nem része a stabil kiadásnak. <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3">1.11.3 pre-release letöltése</a>.</p>
+        <p>A rádió típusától függően a mikrofon-, hangszóró- és PTT-csatlakozásokat kell megfelelően bekötni. Vásárlás előtt ellenőrizd az adaptereket a <a href="./usb-uart-compatibility.html">USB–UART kompatibilitási listában</a>. A <a href="./wiring.html">bekötési útmutató</a> segít a csatlakoztatásban.</p>
+      </section>
+
+      <section class="gallery">
+        <h2>A rendszer bemutatása</h2>
+        <p>Az alábbiak szemléltető, AI-val újrarenderelt képek az eredeti rendszerről készült fényképek alapján. Az elektromos kapcsolás és az apró részletek nem feltétlenül pontosak; építéshez kizárólag az ellenőrzött műszaki dokumentáció használható.</p>
+        <div class="grid">
+          <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Gateway-system-illustration.png" alt="A teljes Orfeusz Gateway rendszer látványterve"><p>A teljes rendszer</p></div>
+          <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Radio-interface-illustration.png" alt="A rádióinterfész látványterve"><p>Rádióinterfész</p></div>
+          <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Radio-interface-detail-illustration.png" alt="A rádióinterfész belső részletének látványterve"><p>Belső elektronikai részlet</p></div>
+        </div>
+      </section>
+
+        <section class="gallery" id="app-screenshots">
+          <h2>Alkalmazásképernyők</h2>
+          <p>Az alábbi képernyőképek az Orfeusz Gateway aktuális alkalmazásfelületét és működési állapotait mutatják be.</p>
+          <div class="grid">
+            <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Nincskapcsolat.jpg" alt="Nincs kapcsolat állapot"><p>Nincs kapcsolat</p></div>
+            <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Csatlakozva.jpg" alt="USB–UART csatlakoztatva"><p>Csatlakoztatva</p></div>
+            <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Adásbanakapu.jpg" alt="Orfeusz Gateway adás közben"><p>Adásban a kapu</p></div>
+            <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Vetelezakapu.jpg" alt="Orfeusz Gateway vételi kapu képernyő"><p>Vétel a kapu</p></div>
+            <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Beállítások.jpg" alt="Orfeusz Gateway beállítások"><p>Beállítások</p></div>
+            <div class="card"><img src="https://raw.githubusercontent.com/szotsy/Zello-Android-Radio-Gateway/main/images/Egyebekmenü.jpg" alt="Orfeusz Gateway egyéb menü"><p>Egyéb menü</p></div>
+          </div>
+        </section>
+
+      <section id="latest-release-notes">
+        <h2>Legfrissebb kiadás újdonságai</h2>
+        <div id="latest-release-notes-content"><p class="note">A kiadási megjegyzések betöltése…</p></div>
+      </section>
+      <section>
+        <h2>Projektinformációk</h2>
+        <div class="grid">
+          <article class="card" id="latest-release-card"><h3>Legfrissebb publikált verzió</h3><p id="latest-release-version"><strong>Verzióadatok betöltése…</strong></p><a id="latest-release-link" href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest">Legfrissebb kiadás megtekintése</a></article>
+          <article class="card"><h3>Tesztelt készülékek</h3><p><!-- TESTED_DEVICES_START -->
+Samsung Galaxy S23<br>Samsung Galaxy Tab A7<br>Xiaomi Redmi Note 8<br>Xiaomi Redmi A5
+<!-- TESTED_DEVICES_END --></p></article>
+          <article class="card"><h3>Minimumkövetelmény</h3><p>Android 6.0 vagy újabb</p></article>
+          <article class="card"><h3>Dokumentáció és forrás</h3><p>A projekt leírása, frissítései és forráscsomagjai a GitHubon érhetők el.</p><a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/blob/main/README_HU.md">Magyar dokumentáció</a></article>
+        </div>
+      </section>
+        <section>
+          <h2>Védjegynyilatkozat és függetlenség</h2>
+          <p><strong>Az Orfeusz Gateway független, külső fejlesztésű projekt</strong>, amelyet ingyenesen terjesztek. Az alkalmazásért nem kérek vételárat vagy licencdíjat. A projekt nem áll kapcsolatban a Zello, Inc. vállalattal, nem annak hivatalos terméke, és nem rendelkezik a Zello hivatalos támogatásával, szponzorációjával vagy jóváhagyásával.</p>
+          <p>A <strong>Zello</strong> név és a kapcsolódó védjegyek jogosultja a Zello, Inc. A megnevezést kizárólag a kompatibilitás és a kapcsolódó funkcionalitás tényszerű leírására használom. Az Orfeusz Gateway név, arculat és projekt önálló; a megjelenítés nem sugall hivatalos partnerséget vagy jóváhagyást.</p>
+        </section>
+        <section>
+          <h2>Forráskód-licenc és márkahasználat</h2>
+          <p>Az Orfeusz Gateway forráskódja az <strong>1.10.75-ös verziótól GNU GPL-3.0-only</strong> licenc alatt érhető el. Az 1.10.72–1.10.74 verziókra és a korábbi kiadásokra az eredeti közzétételükkor mellékelt licencfeltételek vonatkoznak. A GPL nem ad automatikus engedélyt az Orfeusz Gateway név, embléma vagy hivatalos arculat védjegyszerű használatára.</p>
+          <p><a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/blob/main/LICENSE">Hivatalos GPL-3.0 licenc</a> · <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/blob/main/LICENC_HU.md">Magyar licenc-tájékoztató</a> · <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/blob/main/TRADEMARK.md">Márkahasználati szabályzat</a></p>
+        </section>
+    </main>
+    </div>
+    <footer>
+      <p>Az Orfeusz Gateway-t önállóan fejlesztem és tartom karban.</p>
+      <p>Orfeusz Gateway · Android / Zello / Radio Gateway</p>
+      <p><a href="https://github.com/szotsy/Zello-Android-Radio-Gateway">GitHub repository</a> · <a href="https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/latest">Releases</a></p>
+    </footer>
+  </div>
+
+<script>
+(async function(){
+  const text=(id)=>document.getElementById(id);
+  const versionEl=text('latest-release-version');
+  const latestLink=text('latest-release-link');
+  const notesEl=text('latest-release-notes-content');
+  const downloadTitle=text('download-version');
+  const downloadMeta=text('download-version-meta');
+  const codeWrap=text('download-version-code-wrap');
+  const codeEl=text('download-version-code');
+  const sizeWrap=text('download-file-size-wrap');
+  const sizeEl=text('download-file-size');
+  const metadata=text('software-metadata');
+  const downloadButton=document.querySelector('.download-primary');
+  const repo='szotsy/Zello-Android-Radio-Gateway';
+  try{
+    const response=await fetch('https://api.github.com/repos/'+repo+'/releases/latest?cachebust='+Date.now(),{cache:'no-store',headers:{'Accept':'application/vnd.github+json'}});
+    if(!response.ok)throw new Error('GitHub API response: '+response.status);
+    const release=await response.json();
+    if(!release||release.draft||release.prerelease)throw new Error('No published stable release found');
+    const tag=(release.tag_name||'').replace(/^v/i,'');
+    if(!tag)throw new Error('Missing release tag');
+    const body=release.body||'';
+    const codeMatch=body.match(/(?:version\s*code|versionCode)\s*[:：]\s*(\d+)/i);
+    const asset=(release.assets||[]).find(a=>a.name==='Orfeusz.Gateway.apk')||(release.assets||[]).find(a=>/^Orfeusz\.Gateway.*\.apk$/i.test(a.name||''));
+    if(downloadButton&&asset&&asset.browser_download_url)downloadButton.href=asset.browser_download_url;
+    if(versionEl){
+      versionEl.replaceChildren();
+      const strong=document.createElement('strong');
+      strong.textContent=tag;
+      versionEl.append(strong);
+      if(codeMatch)versionEl.append(document.createTextNode(' · Version Code '+codeMatch[1]));
+    }
+    if(latestLink)latestLink.href=release.html_url||'https://github.com/'+repo+'/releases/latest';
+    if(downloadTitle)downloadTitle.textContent=tag;
+    if(downloadMeta)downloadMeta.textContent=tag;
+    if(codeWrap&&codeEl){
+      if(codeMatch){codeEl.textContent=codeMatch[1];codeWrap.hidden=false;}
+      else codeWrap.hidden=true;
+    }
+    if(sizeWrap&&sizeEl&&asset&&Number.isFinite(asset.size)){
+      sizeEl.textContent=(asset.size/1024).toFixed(0)+' KiB';
+      sizeWrap.hidden=false;
+    }else if(sizeWrap){sizeWrap.hidden=true;}
+    if(metadata){
+      try{
+        const data=JSON.parse(metadata.textContent);
+        data.softwareVersion=tag;
+        metadata.textContent=JSON.stringify(data);
+      }catch(_){}
+    }
+    if(notesEl){
+      const sectionMarker="🇭🇺 Magyar";
+      const decodeEntities=(value)=>{
+        const textarea=document.createElement('textarea');
+        textarea.innerHTML=value;
+        return textarea.value;
+      };
+      const getLanguageSection=(releaseBody)=>{
+        const details=/<details\b[^>]*>\s*<summary\b[^>]*>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>/gi;
+        let match;
+        while((match=details.exec(releaseBody))!==null){
+          const heading=decodeEntities(match[1].replace(/<[^>]*>/g,'')).trim();
+          if(heading.includes(sectionMarker))return match[2];
+        }
+        return releaseBody.split(/\n\s*---\s*\n/).find(part=>part.includes(sectionMarker))||'';
+      };
+      let section=getLanguageSection(body);
+      if(!section){notesEl.textContent="A kiadási megjegyzések jelenleg nem érhetők el.";return;}
+      section=section
+        .replace(/<br\s*\/?>/gi,'\n')
+        .replace(/<li\b[^>]*>/gi,'- ')
+        .replace(/<\/(?:p|li|h[1-6])\s*>/gi,'\n')
+        .replace(/<[^>]*>/g,'');
+      section=decodeEntities(section);
+      const lines=section.split(/\r?\n/).map(line=>line.trim()).filter(Boolean);
+      const nodes=[];
+      let list=null;
+      for(let line of lines){
+        if(line.includes(sectionMarker)||/^Orfeusz Gateway\s+/i.test(line))continue;
+        line=line.replace(/\*\*(.*?)\*\*/g,'$1');
+        if(/^[-*]\s+/.test(line)){
+          if(!list){list=document.createElement('ul');nodes.push(list);}
+          const item=document.createElement('li');
+          item.textContent=line.replace(/^[-*]\s+/,'');
+          list.append(item);
+        }else{
+          list=null;
+          if(/^#{1,3}\s+/.test(line)){
+            const heading=document.createElement('h3');
+            heading.textContent=line.replace(/^#{1,3}\s+/,'');
+            nodes.push(heading);
+          }else{
+            const paragraph=document.createElement('p');
+            paragraph.textContent=line;
+            nodes.push(paragraph);
+          }
+        }
+      }
+      notesEl.replaceChildren(...nodes);
+    }
+  }catch(error){
+    if(downloadTitle)downloadTitle.textContent='Stabil verzió nem elérhető';
+    if(downloadMeta)downloadMeta.textContent='A verzióadatok betöltése sikertelen';
+    if(downloadButton)downloadButton.href='https://github.com/'+repo+'/releases/latest/download/Orfeusz.Gateway.apk';
+    if(versionEl)versionEl.textContent='A stabil kiadás adatai jelenleg nem érhetők el.';
+    if(notesEl)notesEl.textContent='A kiadási megjegyzések jelenleg nem érhetők el.';
+  }
+})();
+</script>
+<script>
+(async function(){
+  const counter=document.getElementById('total-apk-downloads');
+  if(!counter)return;
+  const repo='szotsy/Zello-Android-Radio-Gateway';
+  try{
+    let page=1;
+    let total=0;
+    while(true){
+      const response=await fetch('https://api.github.com/repos/'+repo+'/releases?per_page=100&page='+page,{headers:{'Accept':'application/vnd.github+json'}});
+      if(!response.ok)throw new Error('GitHub API response: '+response.status);
+      const releases=await response.json();
+      for(const release of releases){
+        for(const asset of (release.assets||[])){
+          if((asset.name||'').toLowerCase().endsWith('.apk')){
+            total+=Number(asset.download_count)||0;
+          }
+        }
+      }
+      if(releases.length<100)break;
+      page++;
+    }
+    counter.textContent=total.toLocaleString('hu-HU');
+    counter.title="Az összes GitHub-kiadás APK-fájljainak letöltésszáma.";
+  }catch(error){
+    counter.textContent="Nem elérhető";
+    counter.title="A GitHub letöltési adatai jelenleg nem tölthetők be.";
+  }
+})();
+</script>
+</body>
+</html>

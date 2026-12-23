@@ -1,0 +1,84 @@
+name: Update USB-UART list from published Release
+
+on:
+  # Run only when a GitHub Release is actually published.
+  # Wait 10 minutes so the signed APK asset is available before processing.
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing published release tag to process (for example 1.11.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: usb-uart-release-sync
+  cancel-in-progress: false
+
+jobs:
+  update-compatibility:
+    if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for release assets to become available
+        if: github.event_name == 'release'
+        run: |
+          echo "Release published. Waiting 10 minutes for the APK asset upload to finish..."
+          sleep 600
+
+      - name: Check out main branch for safe commit and push
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Resolve release tag
+        id: release
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: bash
+        run: |
+          TAG="$INPUT_TAG"
+          if [[ -z "$TAG" ]]; then
+            TAG="$RELEASE_TAG"
+          fi
+
+          if [[ ! "$TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Could not resolve a valid release tag (got: $TAG)."
+            exit 1
+          fi
+          echo "Resolved release tag: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Regenerate central-registry outputs
+        run: python scripts/sync_usb_uart_compatibility.py
+
+      - name: Read adapter manifest from the published APK
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/process_release_usb_uart.py
+
+      - name: Regenerate outputs with newly discovered enabled adapters
+        run: python scripts/sync_usb_uart_compatibility.py
+
+      - name: Commit release-derived compatibility data
+        run: |
+          if git diff --quiet; then
+            echo "Release compatibility data is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/usb-uart-compatibility.json docs/usb-uart-release.json docs/usb-uart-compatibility.html docs/usb-uart-compatibility-en.html app/src/main/assets/usb-uart-adapters.json docs/index.html docs/index-en.html README.md README_HU.md .github/ISSUE_TEMPLATE/usb_uart_compatibility.yml .github/ISSUE_TEMPLATE/usb_uart_compatibility_en.yml
+          git commit -m "Update USB-UART compatibility from published release"
+          git push origin HEAD:main

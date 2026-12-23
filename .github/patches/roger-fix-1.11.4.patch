@@ -1,0 +1,123 @@
+--- a/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java
++++ b/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java
+@@ -328,6 +328,9 @@
+             // MESSAGE_STATE is the cross-version source of truth for incoming Zello
+             // messages. On Android < 8 there is no AudioPlaybackCallback, so normal
+             // MESSAGE_IN must key the local radio by itself (not only Echo).
++            if (!previousMessageInActive && zelloMessageInActive) {
++                rogerTriggeredForPlayback = false;
++            }
+             if (zelloMessageOutActive) {
+                 handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
+             } else if (zelloMessageInActive) {
+@@ -354,11 +357,19 @@
+                         handler.removeCallbacks(releaseVoxHoldTone);
+                         handler.post(releaseVoxHoldTone);
+                     }
++                } else if (rogerEnabled && port != null && !rogerTriggeredForPlayback) {
++                    // Zello MESSAGE_IN end is authoritative: notification sounds and
++                    // other Android playback callbacks must never trigger the Roger beep.
++                    rogerTriggeredForPlayback = true;
++                    handler.removeCallbacks(releasePlaybackRts);
++                    handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
++                    logDiagnostic("ROGER", "Zello MESSAGE_IN vége; adásvégi Roger indítása.");
++                    playRogerToneThenRelease();
+                 } else {
+                     handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
+                     handler.postDelayed(releasePlaybackRtsOnMessageIdle, rtsReleaseDelayMs);
+                 }
+-                logDiagnostic("RTS-BIZTONSÁG", "Zello MESSAGE_STATE IN véget ért; tartalék PTT-elengedés ütemezve.");
++                logDiagnostic("RTS-BIZTONSÁG", "Zello MESSAGE_STATE IN véget ért; PTT-elengedési folyamat elindítva.");
+             }
+             if (zelloEchoMessageActive && !playbackPttActive) {
+                 prepareEchoRadioTransmit("Zello MESSAGE_STATE: Echo IN előjelzés");
+@@ -5222,6 +5233,10 @@
+         // Papagaj owns its PTT/Roger sequence. Ignore its own AudioTrack events
+         // so the independent Zello monitor cannot trigger a duplicate Roger.
+         if (papagajModeActive) return;
++        if (rogerTonePlaying) {
++            activePlaybackConfigurations = count;
++            return;
++        }
+         if (hourlyAnnouncementActive) {
+             activePlaybackConfigurations = count;
+             updateZelloConnectionStatus(zelloConnectionStatusView);
+@@ -5307,16 +5322,15 @@
+             }
+         } else if (previousCount > 0 && playbackPttActive) {
+             playbackEndCount++;
+-            lastPlaybackEvent = "Zello-hanglejátszás véget ért";
++            lastPlaybackEvent = "Android-hanglejátszás véget ért";
+             logDiagnostic("ZELLO", lastPlaybackEvent);
+             handler.removeCallbacks(releasePlaybackRts);
+-            if (rogerEnabled && port != null && !rogerTriggeredForPlayback) {
+-                // Set before starting AudioTrack: callbacks can arrive asynchronously.
+-                rogerTriggeredForPlayback = true;
+-                playRogerToneThenRelease();
+-            } else {
+-                schedulePlaybackRtsRelease(rtsReleaseDelayMs, "Zello playback vége");
+-                appendAudioLog(rogerEnabled ? "Roger jelzés kihagyva: nincs USB-adapter." : "Roger jelzés kikapcsolva; RTS elengedése " + rtsReleaseDelayMs + " ms múlva.");
++            if (zelloMessageInActive) {
++                logDiagnostic("ROGER", "Roger kihagyva: a Zello MESSAGE_IN még aktív.");
++            } else if (!rogerTriggeredForPlayback) {
++                schedulePlaybackRtsRelease(rtsReleaseDelayMs, "Android playback vége; Roger nélkül");
++            } else if (!rogerTonePlaying) {
++                schedulePlaybackRtsRelease(rtsReleaseDelayMs, "Android playback vége");
+             }
+         }
+     }
+@@ -5387,6 +5401,8 @@
+             radios[i].setTextColor(Color.WHITE);
+             radios[i].setId(1000 + i);
+             radios[i].setButtonTintList(ColorStateList.valueOf(Color.rgb(255, 130, 35)));
++            final int previewToneIndex = i;
++            radios[i].setOnClickListener(v -> playRogerTonePreview(previewToneIndex));
+             choices.addView(radios[i]);
+         }
+         radios[selectedRogerTone].setChecked(true);
+@@ -5445,6 +5461,45 @@
+         }
+     }
+ 
++    // Selection preview only: it must not key RTS or alter the active Roger cycle.
++    private void playRogerTonePreview(int toneIndex) {
++        final short[] pcm;
++        try {
++            pcm = loadRogerPcm(toneIndex);
++        } catch (Exception e) {
++            logDiagnostic("ROGER", "Roger előhallgatás betöltési hiba: " + e.getMessage());
++            return;
++        }
++        new Thread(() -> {
++            AudioTrack track = null;
++            try {
++                AudioAttributes attrs = new AudioAttributes.Builder()
++                        .setUsage(AudioAttributes.USAGE_MEDIA)
++                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
++                AudioFormat format = new AudioFormat.Builder().setSampleRate(ROGER_SAMPLE_RATE)
++                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
++                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build();
++                int min = AudioTrack.getMinBufferSize(ROGER_SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO,
++                        AudioFormat.ENCODING_PCM_16BIT);
++                track = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
++                        .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
++                track.write(pcm, 0, pcm.length);
++                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
++                track.setVolume(1.0f);
++                track.play();
++                Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 50L);
++            } catch (Exception e) {
++                logDiagnostic("ROGER", "Roger előhallgatási hiba: " + e.getMessage());
++            } finally {
++                if (track != null) {
++                    try { track.stop(); } catch (Exception ignored) {}
++                    try { track.release(); } catch (Exception ignored) {}
++                }
++                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
++            }
++        }, "OG-Roger-Preview").start();
++    }
++
+     private void playRogerToneThenRelease() {
+         if (rogerTonePlaying) return;
+         rogerTonePlaying = true;
