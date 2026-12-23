@@ -212,6 +212,7 @@ public class MainActivity extends Activity {
     private android.os.PowerManager.WakeLock papagajAudioWakeLock;
     private volatile boolean papagajDtmfLearning = false;
     private String pendingPapagajCodeKey = null;
+    private boolean pendingVoxVirtualMicStart = false;
     private final Runnable papagajDtmfLearningTimeout = () -> {
         if (papagajDtmfLearning) {
             stopPapagajDtmfLearning();
@@ -2422,8 +2423,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         if (zelloVoxVirtualMic != null && zelloVoxVirtualMic.isRunning()) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));
-            logDiagnostic("VIRTUMIC-HIBA", "A mikrofonengedély hiányzik; a rádió → Zello hangátvitel nem indítható.");
+            pendingVoxVirtualMicStart = true;
+            setVirtuMicStatus("MIKROFONENGEDÉLY SZÜKSÉGES", Color.rgb(255, 190, 80));
+            logDiagnostic("VIRTUMIC", "Mikrofonengedély szükséges; Android engedélykérés elindítva.");
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_PAPAGAJ_AUDIO_PERMISSION);
             return;
         }
         zelloVoxVirtualMic = new VirtuMicOutput();
@@ -7976,6 +7979,25 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     logDiagnostic("ENGEDÉLY", "Mikrofonengedély megadva.");
                 }
                 showPermissionGuideStep(2);
+                if (pendingVoxVirtualMicStart) {
+                    pendingVoxVirtualMicStart = false;
+                    if (granted && isVoxHoldEnabled() && !papagajModeActive) {
+                        handler.post(this::startZelloVoxVirtualMic);
+                    } else if (!granted) {
+                        setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));
+                    }
+                }
+                return;
+            }
+            if (pendingVoxVirtualMicStart) {
+                pendingVoxVirtualMicStart = false;
+                if (granted && isVoxHoldEnabled() && !papagajModeActive) {
+                    handler.post(this::startZelloVoxVirtualMic);
+                } else if (!granted) {
+                    setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));
+                    logDiagnostic("VIRTUMIC-HIBA", "A mikrofonengedélyt megtagadták; a VirtuMic nem indítható.");
+                    Toast.makeText(this, tr("A mikrofonengedély szükséges a Virtuális mikrofonhoz."), Toast.LENGTH_LONG).show();
+                }
                 return;
             }
             if (granted) {
