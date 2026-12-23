@@ -42,9 +42,26 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
         try {
             VMicEngine engine = VMicEngineKt.VMicEngine(context);
             newHandle = engine.deployMic(mission);
+            int modifyRouting = context.checkPermission(
+                    "android.permission.MODIFY_AUDIO_ROUTING",
+                    android.os.Process.myPid(), android.os.Process.myUid());
+            int captureOutput = context.checkPermission(
+                    "android.permission.CAPTURE_AUDIO_OUTPUT",
+                    android.os.Process.myPid(), android.os.Process.myUid());
+            status = "AudioPolicy deployed; uid=" + android.os.Process.myUid()
+                    + "; MODIFY_AUDIO_ROUTING=" + (modifyRouting == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    + "; CAPTURE_AUDIO_OUTPUT=" + (captureOutput == android.content.pm.PackageManager.PERMISSION_GRANTED);
             newTrack = newHandle.createManualTrack();
-            if (newTrack == null || newTrack.getState() != AudioTrack.STATE_INITIALIZED)
-                throw new IllegalStateException("VirtuMic injection AudioTrack initialization failed.");
+            if (newTrack == null) {
+                throw new IllegalStateException("VirtuMic createManualTrack() returned null; "
+                        + status);
+            }
+            if (newTrack.getState() != AudioTrack.STATE_INITIALIZED) {
+                throw new IllegalStateException("VirtuMic AudioTrack state=" + newTrack.getState()
+                        + " (expected " + AudioTrack.STATE_INITIALIZED + "); sampleRate="
+                        + newTrack.getSampleRate() + "; channelConfig=" + newTrack.getChannelConfiguration()
+                        + "; audioFormat=" + newTrack.getAudioFormat() + "; " + status);
+            }
             newTrack.play();
             handle = newHandle;
             track = newTrack;
