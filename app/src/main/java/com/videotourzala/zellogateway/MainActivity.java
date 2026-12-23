@@ -1568,7 +1568,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         CheckBox noise = new CheckBox(this);
         noise.setText(tr("Zajzár / halk háttérzaj csökkentése"));
         noise.setTextColor(Color.WHITE);
-        noise.setChecked(gatewayPrefs.getBoolean("papagaj_noise_suppression", false));
+        noise.setChecked(gatewayPrefs.getBoolean("papagaj_noise_suppression", true));
         content.addView(noise);
 
         TextView bufferTitle = new TextView(this);
@@ -2150,7 +2150,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         });
         try {
             papagajAudioEngine.setSpeechOptimizationEnabled(gatewayPrefs.getBoolean(PREF_PAPAGAJ_DSP, true));
-            papagajAudioEngine.setNoiseSuppressionEnabled(gatewayPrefs.getBoolean("papagaj_noise_suppression", false));
+            papagajAudioEngine.setNoiseSuppressionEnabled(gatewayPrefs.getBoolean("papagaj_noise_suppression", true));
             papagajAudioEngine.setAudioBufferMultiplier(gatewayPrefs.getInt("papagaj_audio_buffer_multiplier", 2));
             papagajAudioEngine.setPlaybackGain(1.0f);
             int savedPapagajSpeed = gatewayPrefs.getInt("papagaj_playback_speed_factor", 15);
@@ -4795,7 +4795,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         CheckBox noise = new CheckBox(this);
         noise.setText(tr("Zajzár / halk háttérzaj csökkentése"));
         noise.setTextColor(Color.WHITE);
-        noise.setChecked(gatewayPrefs.getBoolean("papagaj_noise_suppression", false));
+        noise.setChecked(gatewayPrefs.getBoolean("papagaj_noise_suppression", true));
         content.addView(noise);
 
         TextView voxHeader = new TextView(this);
