@@ -7864,24 +7864,25 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         audioManager.registerAudioDeviceCallback(voxHeadsetDeviceCallback, handler);
     }
 
-    private boolean isWirelessHeadsetInputConnected() {
+    private boolean isWiredHeadsetInputConnected() {
         if (audioManager == null || Build.VERSION.SDK_INT < 23) return false;
         AudioDeviceInfo[] inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS);
         for (AudioDeviceInfo device : inputs) {
             if (!device.isSource()) continue;
             int type = device.getType();
-            // Bluetooth SCO and BLE headset microphone input.
-            if (type == 7 || (Build.VERSION.SDK_INT >= 31 && type == 26)) return true;
+            // Wired analog headset or wired USB headset microphone input.
+            if (type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                    || type == AudioDeviceInfo.TYPE_USB_HEADSET) return true;
         }
         return false;
     }
 
     private void updateVoxHeadsetStatus() {
         if (status == null || !isVoxHoldEnabled()) return;
-        boolean connected = isWirelessHeadsetInputConnected();
+        boolean connected = isWiredHeadsetInputConnected();
         status.setText(connected
                 ? "● " + tr("VOX kábel csatlakoztatva")
-                : "● " + tr("VOX kábel nem érzékelhető"));
+                : "● " + tr("VOX kábel nincs csatlakoztatva"));
         applyMainIndicatorStyle(status);
         status.setTextColor(connected
                 ? Color.rgb(100, 220, 140)
