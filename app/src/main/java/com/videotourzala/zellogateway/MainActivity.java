@@ -339,7 +339,6 @@ public class MainActivity extends Activity {
             }
             if (!zelloMessageOutActive) zelloPlaybackSuppressedByMessageOut = false;
 
-            // MESSAGE_STATE is the cross-version source of truth for incoming Zello
             // MESSAGE_STATE is the sole event source for incoming Zello messages
             // and keys the local radio without system playback monitoring.
             if (!previousMessageInActive && zelloMessageInActive) {
@@ -372,8 +371,7 @@ public class MainActivity extends Activity {
                         handler.post(releaseVoxHoldTone);
                     }
                 } else if (rogerEnabled && port != null && !rogerTriggeredForPlayback) {
-                    // Zello MESSAGE_IN end is authoritative: notification sounds and
-                    // other Android playback callbacks must never trigger the Roger beep.
+                    // Zello MESSAGE_IN end is authoritative for the Roger beep.
                     rogerTriggeredForPlayback = true;
                     handler.removeCallbacks(releasePlaybackRts);
                     handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
