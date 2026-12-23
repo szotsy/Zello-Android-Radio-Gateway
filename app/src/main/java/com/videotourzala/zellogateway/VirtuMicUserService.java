@@ -4,6 +4,7 @@ import android.content.Context;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.os.Binder;
 import android.os.RemoteException;
 import android.util.Log;
 
@@ -46,7 +47,12 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
                 5000L);
         VMicHandle newHandle = null;
         AudioTrack newTrack = null;
+        long callingIdentity = Binder.clearCallingIdentity();
         try {
+            // Shizuku invokes this method through Binder from the normal app process.
+            // AudioPolicy internally uses checkCallingOrSelfPermission(), so without
+            // clearing the incoming app identity it sees the unprivileged app UID
+            // instead of this UserService's shell UID and rejects the injection track.
             int uid = android.os.Process.myUid();
             int modifyRouting = context.checkPermission(
                     "android.permission.MODIFY_AUDIO_ROUTING",
@@ -93,6 +99,8 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
             status = "Start failed: " + error.getClass().getSimpleName() + ": " + error.getMessage();
             Log.e(TAG, status, error);
             throw new RemoteException(status);
+        } finally {
+            Binder.restoreCallingIdentity(callingIdentity);
         }
     }
 
