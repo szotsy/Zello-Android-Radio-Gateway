@@ -643,9 +643,11 @@ public final class PapagajAudioEngine {
             // 5 ms look-ahead peak limiter. The short delay lets it reduce gain
             // before a transient reaches the output instead of hard-clipping it.
             for (int i = 0; i < count; i++) {
-                double futurePeak = 1.0;
-                int end = Math.min(count - 1, i + LOOKAHEAD_SAMPLES);
-                for (int j = i; j <= end; j++) futurePeak = Math.max(futurePeak, Math.abs(filtered[j]));
+                // The ring contains the delayed sample and the following samples;
+                // include the incoming sample to anticipate the next peak.
+                double futurePeak = Math.max(1.0, Math.abs(filtered[i]));
+                for (int j = 0; j < LOOKAHEAD_SAMPLES; j++)
+                    futurePeak = Math.max(futurePeak, Math.abs(limiterDelay[j]));
                 double wantedLimiterGain = Math.min(1.0, LIMITER_CEILING / futurePeak);
                 if (wantedLimiterGain < limiterGain) limiterGain = wantedLimiterGain;
                 else limiterGain += 0.08 * (wantedLimiterGain - limiterGain);
