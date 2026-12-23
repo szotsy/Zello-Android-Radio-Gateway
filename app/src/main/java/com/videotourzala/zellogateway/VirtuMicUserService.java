@@ -5,7 +5,6 @@ import android.content.ContextWrapper;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
-import android.os.AttributionSource;
 import android.os.Binder;
 import android.os.RemoteException;
 import android.util.Log;
@@ -73,8 +72,8 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
 
             // Shizuku's process runs as UID 2000, but its service Context can still
             // carry the gateway application's package attribution. AudioFlinger
-            // rejects that impossible UID/package pair (EX_SECURITY). Build a
-            // shell-owned attribution source and make AudioPolicy use that context.
+            // rejects that impossible UID/package pair (EX_SECURITY). Use a package
+            // Context for the shell package so Android supplies a matching attribution.
             String shellPackage = null;
             String[] shellPackages = context.getPackageManager().getPackagesForUid(uid);
             if (shellPackages != null) {
@@ -89,14 +88,11 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
                 throw new SecurityException("No package is registered for Shizuku shell UID "
                         + uid + "; cannot create a valid AudioPolicy attribution.");
             }
-            final AttributionSource shellAttribution = new AttributionSource.Builder(uid)
-                    .setPackageName(shellPackage)
-                    .build();
-            Context audioContext = new ContextWrapper(context) {
-                @Override public AttributionSource getAttributionSource() {
-                    return shellAttribution;
-                }
-            };
+            // Create a package Context whose package identity matches shell UID 2000.
+            // AudioPolicy then obtains a valid shell package attribution from Android,
+            // instead of the gateway package name paired with the shell UID.
+            Context audioContext = context.createPackageContext(
+                    shellPackage, Context.CONTEXT_RESTRICTED);
             VMicEngine engine = VMicEngineKt.VMicEngine(audioContext);
             newHandle = engine.deployMic(mission);
             newTrack = newHandle.createManualTrack();
