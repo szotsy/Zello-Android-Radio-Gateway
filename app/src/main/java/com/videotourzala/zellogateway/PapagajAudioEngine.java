@@ -583,43 +583,78 @@ public final class PapagajAudioEngine {
     }
 
     private static final class Dsp {
+        private static final double HP_ALPHA = 0.906; // 250 Hz at 16 kHz
+        private static final double LP_ALPHA = 0.263; // 3.4 kHz at 16 kHz
+        private static final double TARGET_RMS = 8500.0;
+        private static final double MAX_AGC_GAIN = 6.0;
+        private static final double LIMITER_CEILING = 28500.0;
+        private static final int LOOKAHEAD_SAMPLES = 80; // 5 ms
+
         private double hpX, hpY, lpY;
         private double envelope = 700.0;
+        private double gain = 1.0;
+        private double noiseFloor = 90.0;
+        private final double[] limiterDelay = new double[LOOKAHEAD_SAMPLES];
+        private int limiterPosition;
+        private double limiterGain = 1.0;
 
         short[] process(short[] input, int count, boolean noiseSuppressionEnabled) {
             short[] out = new short[count];
-            // First-order 250 Hz high-pass and 3.4 kHz low-pass at 16 kHz.
-            // alpha = exp(-2*pi*fc/fs); 0.737 was incorrect (about 770 Hz).
-            final double hpA = 0.906;
-            final double lpA = 0.263;
-            double sumSquares = 0.0;
+            if (count <= 0) return out;
 
+            double[] filtered = new double[count];
+            double sumSquares = 0.0;
             for (int i = 0; i < count; i++) {
                 double x = input[i];
-                double hp = hpA * (hpY + x - hpX);
+                double hp = HP_ALPHA * (hpY + x - hpX);
                 hpX = x;
                 hpY = hp;
-                lpY += (1.0 - lpA) * (hp - lpY);
-                out[i] = (short) Math.max(-32768.0, Math.min(32767.0, lpY));
+                lpY += (1.0 - LP_ALPHA) * (hp - lpY);
+                filtered[i] = lpY;
                 sumSquares += lpY * lpY;
             }
 
-            // Frame-level RMS AGC with separate attack/release smoothing.
-            // The former per-sample envelope reacted in a few milliseconds
-            // and modulated every waveform cycle, causing audible distortion.
-            double rms = Math.sqrt(sumSquares / Math.max(1, count));
-            double smoothing = rms > envelope ? 0.28 : 0.08;
-            envelope += smoothing * (rms - envelope);
-            double gain = Math.max(0.75, Math.min(2.2, 6200.0 / Math.max(250.0, envelope)));
+            // Smooth RMS envelope, then move the gain in dB-like multiplicative
+            // steps. Fast enough for quiet syllables, slow enough to avoid pumping.
+            double rms = Math.sqrt(sumSquares / count);
+            double envCoeff = rms > envelope ? 0.32 : 0.055;
+            envelope += envCoeff * (rms - envelope);
+            if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.995 + rms * 0.005;
+            else noiseFloor = noiseFloor * 0.999 + rms * 0.001;
 
-            // Very gentle low-level attenuation; do not chop quiet syllables.
-            double gate = noiseSuppressionEnabled && envelope < 55.0 ? Math.max(0.35, envelope / 55.0) : 1.0;
+            double wantedGain = TARGET_RMS / Math.max(180.0, envelope);
+            wantedGain = Math.max(0.65, Math.min(MAX_AGC_GAIN, wantedGain));
+            double gainCoeff = wantedGain > gain ? 0.22 : 0.045;
+            gain += gainCoeff * (wantedGain - gain);
+
+            // Optional soft expander only well below the learned noise floor;
+            // it never participates in VOX detection (which uses raw PCM).
+            double gate = 1.0;
+            if (noiseSuppressionEnabled) {
+                double threshold = Math.max(70.0, noiseFloor * 1.35);
+                if (envelope < threshold) {
+                    double ratio = Math.max(0.28, envelope / threshold);
+                    gate = 0.28 + 0.72 * ratio * ratio;
+                }
+            }
+
+            for (int i = 0; i < count; i++) filtered[i] *= gain * gate;
+
+            // 5 ms look-ahead peak limiter. The short delay lets it reduce gain
+            // before a transient reaches the output instead of hard-clipping it.
             for (int i = 0; i < count; i++) {
-                double y = out[i] * gain * gate;
-                // Soft peak limiting.
-                if (y > 30000.0) y = 30000.0;
-                else if (y < -30000.0) y = -30000.0;
-                out[i] = (short) y;
+                double futurePeak = 1.0;
+                int end = Math.min(count - 1, i + LOOKAHEAD_SAMPLES);
+                for (int j = i; j <= end; j++) futurePeak = Math.max(futurePeak, Math.abs(filtered[j]));
+                double wantedLimiterGain = Math.min(1.0, LIMITER_CEILING / futurePeak);
+                if (wantedLimiterGain < limiterGain) limiterGain = wantedLimiterGain;
+                else limiterGain += 0.08 * (wantedLimiterGain - limiterGain);
+
+                double delayed = limiterDelay[limiterPosition];
+                limiterDelay[limiterPosition] = filtered[i];
+                limiterPosition = (limiterPosition + 1) % LOOKAHEAD_SAMPLES;
+                double value = delayed * limiterGain;
+                out[i] = (short) Math.max(-32768.0, Math.min(32767.0, Math.round(value)));
             }
             return out;
         }
