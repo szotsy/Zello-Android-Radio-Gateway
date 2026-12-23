@@ -50,7 +50,8 @@ public final class VirtuMicOutput implements AutoCloseable {
                 ShellProvider provider = new InstrumentationShellProvider(
                         context.getApplicationContext(), scope,
                         new ShizukuExecutor(5000L, true, 7441),
-                        Arrays.asList(MODIFY_AUDIO_ROUTING, CAPTURE_AUDIO_OUTPUT));
+                        Arrays.asList(MODIFY_AUDIO_ROUTING, CAPTURE_AUDIO_OUTPUT),
+                        "com.indidevs.android.shellom.ShellRunner");
                 Context privilegedContext = (Context) BuildersKt.runBlocking(
                         EmptyCoroutineContext.INSTANCE,
                         new Function2<CoroutineScope, Continuation<? super Context>, Object>() {
