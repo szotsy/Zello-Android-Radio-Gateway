@@ -2455,7 +2455,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         }
                     });
                     setVirtuMicStatus("VIRTUÁLIS MIKROFON: FUT – HANGRA VÁR", Color.rgb(100, 220, 140));
-                    logDiagnostic("VIRTUMIC", "Shizuku UserService és rádióhang-capture elindítva.");
+                    logDiagnostic("VIRTUMIC", "Shellom jogosultságemelés és rádióhang-capture elindítva.");
                 } catch (Exception error) {
                     stopZelloVoxVirtualMic();
                     setVirtuMicStatus("VIRTUÁLIS MIKROFON: HIBA", Color.rgb(255, 100, 100));

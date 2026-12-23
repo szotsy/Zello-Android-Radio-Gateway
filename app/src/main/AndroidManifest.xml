@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
 >
-    <uses-sdk tools:overrideLibrary="rikka.shizuku.api" />
+    <uses-sdk tools:overrideLibrary="rikka.shizuku.api,com.indidevs.android.shellom" />
     <queries>
         <package android:name="com.loudtalks" />
         <package android:name="net.loudtalks" />
