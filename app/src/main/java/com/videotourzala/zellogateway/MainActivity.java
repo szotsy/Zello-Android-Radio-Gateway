@@ -353,7 +353,7 @@ public class MainActivity extends Activity {
                     playbackPttActive = true;
                     handler.removeCallbacks(releaseVoxHoldTone);
                     startVoxHoldTone("Zello MESSAGE_STATE IN – előkulcsolás");
-                } else if (!isVoxHoldEnabled() && !zelloPttDown && port != null && playbackMonitoringEnabled && !playbackPttActive) {
+                } else if (!isVoxHoldEnabled() && !zelloPttDown && port != null && !playbackPttActive) {
                     handler.removeCallbacks(releasePlaybackRts);
                     playbackGeneration++;
                     scheduledReleaseGeneration = -1L;
@@ -397,14 +397,11 @@ public class MainActivity extends Activity {
     private TextView audioDiagStatus;
     private AudioManager audioManager;
     private AudioManager.OnAudioFocusChangeListener focusListener;
-    private PlaybackMonitorApi26 playbackMonitor;
     private static final long DEFAULT_RTS_RELEASE_DELAY_MS = 300L;
     private static final int MIN_RTS_RELEASE_DELAY_MS = 100;
     private static final int MAX_RTS_RELEASE_DELAY_MS = 1500;
     private volatile long rtsReleaseDelayMs = DEFAULT_RTS_RELEASE_DELAY_MS;
-    private int activePlaybackConfigurations = 0;
     private volatile boolean playbackPttActive = false;
-    private boolean playbackMonitoringEnabled = false;
     // Generation token prevents an already-queued release task from ending a newer TX cycle.
     private long playbackGeneration = 0L;
     private long scheduledReleaseGeneration = -1L;
@@ -473,8 +470,7 @@ public class MainActivity extends Activity {
             return;
         }
         scheduledReleaseGeneration = -1L;
-        if (playbackMonitoringEnabled && activePlaybackConfigurations == 0
-                && playbackPttActive && !zelloPttDown) {
+        if (playbackPttActive && !zelloPttDown && !zelloMessageInActive && !zelloMessageOutActive) {
             playbackPttActive = false;
             setRtsFromPlayback(false, "Zello-lejátszás vége; rádió vételi készenlét");
         } else {
@@ -499,15 +495,13 @@ public class MainActivity extends Activity {
         // On older Android versions activePlaybackConfigurations remains zero and
         // MESSAGE_STATE alone provides both the start and end edges.
         if (!zelloMessageInActive && !zelloMessageOutActive
-                && activePlaybackConfigurations == 0 && playbackPttActive) {
+                && playbackPttActive) {
             handler.removeCallbacks(releasePlaybackRts);
             playbackGeneration++;
             scheduledReleaseGeneration = -1L;
             playbackPttActive = false;
             setRtsFromPlayback(false, "Biztonsági PTT-elengedés: Zello MESSAGE_STATE visszaállt IDLE állapotba");
             logDiagnostic("RTS-BIZTONSÁG", "A rádió vételi készenlétbe állítva a Zello üzenet végén.");
-        } else if (activePlaybackConfigurations > 0) {
-            logDiagnostic("RTS-BIZTONSÁG", "MESSAGE_STATE IDLE, de Android még aktív lejátszást jelez; RTS felengedés AudioManager eseményre vár.");
         }
     };
 
@@ -859,8 +853,6 @@ public class MainActivity extends Activity {
             setZelloVoxForegroundService(true);
         }
         logDiagnostic("INFO", "Orfeusz Gateway " + AppVersion.VERSION_NAME + " elindult.");
-        installAudioDiagnostics();
-        startPlaybackMonitoring();
         refreshUsb();
         handler.postDelayed(usbReconnectWatchdog, 2000L);
         lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
@@ -2485,7 +2477,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             track = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
                     .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
             track.write(pcm, 0, pcm.length);
-            if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
             track.setVolume(1.0f);
             track.play();
             long deadline = android.os.SystemClock.elapsedRealtime()
@@ -2503,7 +2494,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         } catch (Exception e) { logDiagnostic("PAPAGAJ-ROGER", e.getMessage()); }
         finally {
             if (track != null) { try { track.stop(); } catch (Exception ignored) {} track.release(); }
-            if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
             synchronized (this) { papagajRogerPlaybackActive = false; }
         }
     }
@@ -2515,57 +2505,21 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 || isPackageEnabled("com.pttsdk")
                 || isPackageEnabled("com.zello.client")
                 || isPackageEnabled("com.zello.ptt");
-        boolean audioActive = installed && playbackMonitoringEnabled
-                && Build.VERSION.SDK_INT >= 26 && activePlaybackConfigurations > 0;
-        boolean monitorAvailable = Build.VERSION.SDK_INT >= 26 && playbackMonitor != null;
-        String label;
-        if (!installed) {
-            label = tr("ZELLO NINCS TELEPÍTVE");
-            view.setText("📻  " + label);
-            view.setContentDescription(label);
-            styleActionButton(view, Color.rgb(133, 48, 54), Color.rgb(210, 91, 99));
-        } else if (audioActive) {
-            label = tr("HANGKAPCSOLAT AKTÍV");
-            view.setText("📻  " + label);
-            view.setContentDescription(label);
-            styleActionButton(view, Color.rgb(24, 105, 55), Color.rgb(83, 205, 125));
-        } else if (!monitorAvailable || !playbackMonitoringEnabled) {
-            label = tr("HANGFIGYELÉS NEM ELÉRHETŐ");
-            view.setText("📻  " + label);
-            view.setContentDescription(label);
-            styleOutlinedActionButton(view);
-        } else {
-            label = tr("VÁRAKOZÁS A HANGRA");
-            view.setText("📻  " + label);
-            view.setContentDescription(label);
-            styleOutlinedActionButton(view);
-        }
+        String label = installed ? tr("ZELLO TELEPÍTVE") : tr("ZELLO NINCS TELEPÍTVE");
+        view.setText("📻  " + label);
+        view.setContentDescription(label);
+        if (installed) styleOutlinedActionButton(view);
+        else styleActionButton(view, Color.rgb(133, 48, 54), Color.rgb(210, 91, 99));
         if (radioAudioDisplay != null) {
             radioAudioDisplay.setText(label);
-            if (audioActive) {
-                radioAudioDisplay.setTextColor(Color.rgb(8, 30, 12));
-                radioAudioDisplay.setBackground(adapterBadgeBackground(Color.rgb(130, 220, 105), Color.rgb(80, 190, 70), dp(12), dp(2)));
-            } else if (!installed) {
-                radioAudioDisplay.setTextColor(Color.WHITE);
-                radioAudioDisplay.setBackground(adapterBadgeBackground(Color.rgb(110, 30, 34), Color.rgb(210, 75, 80), dp(12), dp(2)));
-            } else {
-                radioAudioDisplay.setTextColor(Color.WHITE);
-                radioAudioDisplay.setBackground(adapterBadgeBackground(Color.rgb(85, 55, 18), Color.rgb(243, 108, 33), dp(12), dp(2)));
-            }
+            radioAudioDisplay.setTextColor(Color.WHITE);
+            radioAudioDisplay.setBackground(adapterBadgeBackground(
+                    installed ? Color.rgb(25, 29, 33) : Color.rgb(110, 30, 34),
+                    installed ? Color.rgb(90, 100, 110) : Color.rgb(210, 75, 80),
+                    dp(12), dp(2)));
         }
-        // Keep the compact home-screen row compact regardless of the selected state style.
-        view.setMinHeight(0);
-        view.setMinimumHeight(0);
-        view.setTextSize(12);
-        view.setPadding(dp(6), 0, dp(6), 0);
-        view.setMaxLines(2);
-        view.setIncludeFontPadding(false);
     }
 
-    /**
-     * Opens Zello or brings its existing task to the foreground.
-     * Package visibility is declared in AndroidManifest.xml for the supported package IDs.
-     */
     private void openZello() {
         String[] packages = {
                 "com.loudtalks",
@@ -5498,68 +5452,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         return v;
     }
 
-    private void installAudioDiagnostics() {
-        if (audioManager == null) return;
-        if (Build.VERSION.SDK_INT < 26) {
-            // AudioPlaybackCallback was introduced in API 26. Keep Android 6/7
-            // fully usable for USB, CTS->Zello and manual RTS; do not resolve
-            // API-26 framework classes on older releases.
-            appendAudioLog("Automatikus Zello-lejátszásfigyelés ezen az Android-verzión nem támogatott; a kézi RTS-vezérlés elérhető.");
-            return;
-        }
-        try {
-            playbackMonitor = new PlaybackMonitorApi26();
-            playbackMonitor.start(audioManager, handler,
-                    count -> handler.post(() -> handlePlaybackConfigurationCount(count)), getApplicationInfo().uid);
-        } catch (Exception e) {
-            playbackMonitor = null;
-            appendAudioLog("Playback callback nem elérhető: " + e.getMessage());
-        }
-    }
-
-    // A Zello-lejátszás figyeléséhez elegendő az AudioManager callback.
-    // Nem kérünk MediaProjection engedélyt, és nem rögzítünk hangot.
-    private void startPlaybackMonitoring() {
-        if (audioManager == null) {
-            updateAudioDiag("Az Android AudioManager szolgáltatása nem érhető el.");
-            return;
-        }
-        playbackMonitoringEnabled = true;
-        activePlaybackConfigurations = 0;
-        updateZelloConnectionStatus(zelloConnectionStatusView);
-        if (Build.VERSION.SDK_INT >= 26 && playbackMonitor != null) {
-            try {
-                handlePlaybackConfigurationCount(playbackMonitor.getCurrentRelevantCount());
-            } catch (Exception e) {
-                appendAudioLog("Kezdeti lejátszási állapot lekérdezése nem sikerült: " + e.getMessage());
-            }
-        }
-        updateAudioDiag("Rendszerlejátszás-figyelés aktív.\n"
-                + "Indíts Zello-adást egy másik eszközről.");
-        appendAudioLog("Rendszerlejátszás-figyelés elindult (AudioManager callback).");
-    }
-
-    private void stopPlaybackCapture() {
-        playbackMonitoringEnabled = false;
-        updateZelloConnectionStatus(zelloConnectionStatusView);
-        handler.removeCallbacks(releasePlaybackRts);
-        handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
-        playbackGeneration++;
-        scheduledReleaseGeneration = -1L;
-        activePlaybackConfigurations = 0;
-        playbackPttActive = false;
-        setRtsFromPlayback(false, "Hangfigyelés leállítva; rádió vételi készenlét");
-        updateAudioDiag("Hangfigyelés leállítva. Az automatikus RTS-vezérlés leállt; a rádió készenlétbe állítva.");
-        appendAudioLog("Rendszerlejátszás-figyelés leállítva.");
-    }
-
     /**
      * Echo MESSAGE_STATE arrives ahead of the actual audio callback on tested Zello.
      * Pre-key RTS after radio RX has ended so the first Echo audio is not clipped.
      * A short watchdog releases RTS if the expected playback callback never arrives.
      */
     private void prepareEchoRadioTransmit(String reason) {
-        if (!playbackMonitoringEnabled || !zelloEchoMessageActive || zelloMessageOutActive || port == null) return;
+        if (!zelloEchoMessageActive || zelloMessageOutActive || port == null) return;
         if (zelloPttDown || receiveDetected) {
             logDiagnostic("ECHO-PTT", "Echo előkulcsolás elhalasztva: a rádió RX/Zello PTT még aktív.");
             return;
@@ -5576,117 +5475,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // AudioPlaybackCallback cancels this timeout when the Echo audio starts.
         if (activePlaybackConfigurations == 0) {
             schedulePlaybackRtsRelease(600L, "Echo előkulcsolás – hangindítási biztonsági időkorlát");
-        }
-    }
-
-    private void handlePlaybackConfigurationCount(int count) {
-        if (!playbackMonitoringEnabled) return;
-        // Papagaj owns its PTT/Roger sequence. Ignore its own AudioTrack events
-        // so the independent Zello monitor cannot trigger a duplicate Roger.
-        if (papagajModeActive) return;
-        if (rogerTonePlaying) {
-            activePlaybackConfigurations = count;
-            return;
-        }
-        if (scheduledStandbyActive) {
-            activePlaybackConfigurations = count;
-            return;
-        }
-        if (hourlyAnnouncementActive) {
-            activePlaybackConfigurations = count;
-            updateZelloConnectionStatus(zelloConnectionStatusView);
-            logDiagnostic("STATION-ID", "AudioPlaybackCallback figyelmen kívül hagyva: az Orfeusz saját TTS-bemondása aktív.");
-            return;
-        }
-        int previousCount = activePlaybackConfigurations;
-        activePlaybackConfigurations = count;
-        updateZelloConnectionStatus(zelloConnectionStatusView);
-
-        // The radio-to-Zello path has priority. When Zello PTT is already down
-        // because CTS detected radio reception, playback callbacks must not
-        // key the local radio; this prevents the CTS/RTS feedback loop.
-        if (zelloPttDown) {
-            if (isVoxHoldEnabled()) {
-                handler.removeCallbacks(releaseVoxHoldTone);
-                stopVoxHoldTone("Zello saját PTT / MESSAGE_OUT retesz");
-            }
-            handler.removeCallbacks(releasePlaybackRts);
-            if (playbackPttActive) {
-                playbackPttActive = false;
-                setRtsFromPlayback(false, "PTT-reteszelés: Zello PTT adás aktív; rádió vételi készenlét kényszerítve");
-            }
-            updateAudioDiag("Aktív lejátszási konfigurációk: " + count
-                    + "\nPTT-reteszelés: Zello PTT aktív, automatikus RTS tiltva.");
-            return;
-        }
-
-        // Do not mistake Zello's own outbound transmission playback/monitoring
-        // for a new remote message. Echo is MESSAGE_IN and is deliberately allowed.
-        if (zelloMessageOutActive) {
-            if (isVoxHoldEnabled()) {
-                handler.removeCallbacks(releaseVoxHoldTone);
-                stopVoxHoldTone("Zello MESSAGE_OUT");
-            }
-            handler.removeCallbacks(releasePlaybackRts);
-            playbackGeneration++;
-            scheduledReleaseGeneration = -1L;
-            if (playbackPttActive) {
-                playbackPttActive = false;
-                if (!isVoxHoldEnabled())
-                    setRtsFromPlayback(false, "Zello MESSAGE_OUT aktív; helyi RTS reteszelve");
-            }
-            if (!zelloPlaybackSuppressedByMessageOut) {
-                zelloPlaybackSuppressedByMessageOut = true;
-                logDiagnostic("ZELLO-STATE", "AudioPlaybackCallback figyelmen kívül hagyva: Zello MESSAGE_OUT aktív.");
-            }
-            updateAudioDiag("Zello saját kimenő üzenete aktív.\nHelyi RTS reteszelve.\nEcho IN visszajátszás nincs letiltva.");
-            return;
-        }
-        zelloPlaybackSuppressedByMessageOut = false;
-
-        if (isVoxHoldEnabled() && !papagajModeActive) {
-            // Normal Zello VOX: only Zello MESSAGE_IN may key the pilot.
-            // Ignore global Android playback callbacks (notifications, etc.).
-            activePlaybackConfigurations = count;
-            updateAudioDiag("Normál Zello VOX mód: pilotvezérlés kizárólag Zello MESSAGE_IN alapján.\\n"
-                    + "Android-hanglejátszás figyelmen kívül hagyva; aktív konfigurációk: " + count);
-            return;
-        }
-
-        updateAudioDiag("Aktív lejátszási konfigurációk: " + count
-                + "\nAutomatikus RTS: " + (playbackPttActive
-                        ? (rtsActiveLow ? "LOW – RÁDIÓ ADÁS" : "HIGH – RÁDIÓ ADÁS")
-                        : (rtsActiveLow ? "HIGH – KÉSZENLÉT" : "LOW – KÉSZENLÉT"))
-                + "\nPTT elengedési késleltetés: " + rtsReleaseDelayMs + " ms");
-
-        if (count > 0) {
-            // Invalidate any pending release before processing this active playback state.
-            playbackGeneration++;
-            scheduledReleaseGeneration = -1L;
-            if (previousCount == 0) {
-                rogerTriggeredForPlayback = false;
-                playbackStartCount++;
-                lastPlaybackEvent = "Zello-hanglejátszás indult";
-                logDiagnostic("ZELLO", lastPlaybackEvent);
-            }
-            handler.removeCallbacks(releasePlaybackRts);
-            handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
-            if (!playbackPttActive) {
-                playbackPttActive = true;
-                setRtsFromPlayback(true, "Zello-lejátszás indult; rádió adás");
-            }
-        } else if (previousCount > 0 && playbackPttActive) {
-            playbackEndCount++;
-            lastPlaybackEvent = "Android-hanglejátszás véget ért";
-            logDiagnostic("ZELLO", lastPlaybackEvent);
-            handler.removeCallbacks(releasePlaybackRts);
-            if (zelloMessageInActive) {
-                logDiagnostic("ROGER", "Roger kihagyva: a Zello MESSAGE_IN még aktív.");
-            } else if (!rogerTriggeredForPlayback) {
-                schedulePlaybackRtsRelease(rtsReleaseDelayMs, "Android playback vége; Roger nélkül");
-            } else if (!rogerTonePlaying) {
-                schedulePlaybackRtsRelease(rtsReleaseDelayMs, "Android playback vége");
-            }
         }
     }
 
@@ -5818,13 +5606,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 track = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
-                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
                 track.setVolume(1f); track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
             } catch (Exception e) { logDiagnostic("RÁDIÓ→ZELLO", "Előhallgatási hiba: " + e.getMessage()); }
             finally {
                 if (track != null) { try { track.stop(); } catch (Exception ignored) {} try { track.release(); } catch (Exception ignored) {} }
-                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
             }
         }, "OG-Radio-Zello-Confirm-Preview").start();
     }
@@ -6035,7 +5821,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 track = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
-                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
                 track.setVolume(1.0f);
                 track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 50L);
@@ -6046,7 +5831,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     try { track.stop(); } catch (Exception ignored) {}
                     try { track.release(); } catch (Exception ignored) {}
                 }
-                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
             }
         }, "OG-Roger-Preview").start();
     }
@@ -6076,7 +5860,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 track = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
-                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
                 track.setVolume(1.0f);
                 track.play();
                 long durationMs = pcm.length * 1000L / ROGER_SAMPLE_RATE;
@@ -6087,7 +5870,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 if (track != null) { try { track.stop(); } catch (Exception ignored) {} try { track.release(); } catch (Exception ignored) {} }
                 handler.post(() -> {
                     rogerTonePlaying = false;
-                    if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
                     appendAudioLog("Roger hang lejátszása befejeződött; RTS elengedése " + rtsReleaseDelayMs + " ms múlva.");
                     schedulePlaybackRtsRelease(rtsReleaseDelayMs, "Roger hang lejátszása befejeződött");
                 });
@@ -6208,7 +5990,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         handler.removeCallbacks(releasePlaybackRts);
         playbackMonitoringEnabled = true;
         playbackPttActive = false;
-        activePlaybackConfigurations = 0;
         synchronized (portLock) {
             try { if (port != null) port.close(); } catch (Exception ignored) {}
             port = null;
@@ -6738,7 +6519,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private boolean isRadioOrZelloBusyForAnnouncement() {
         return hourlyAnnouncementActive || hostPingActive || playbackPttActive || zelloPttDown
-                || zelloMessageInActive || zelloMessageOutActive || activePlaybackConfigurations > 0
+                || zelloMessageInActive || zelloMessageOutActive
                 || receiveDetected || rogerTonePlaying || (rts != rtsActiveLow);
     }
 
@@ -7454,7 +7235,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if ((!scheduledStandbyActive && (hourlyAnnouncementEnabled || weatherAnnouncementEnabled)) || gatewayShuttingDown
                 || hostPingActive || port == null || usbConnection == null || activeUartBackend == null
                 || hourlyAnnouncementActive || playbackPttActive || zelloPttDown || zelloMessageInActive
-                || zelloMessageOutActive || activePlaybackConfigurations > 0 || receiveDetected || rogerTonePlaying) return;
+                || zelloMessageOutActive || receiveDetected || rogerTonePlaying) return;
         long idle = SystemClock.elapsedRealtime() - lastRadioTxActivityElapsed;
         if (idle < HOST_PING_INTERVAL_MS) return;
         if (startHostPingIfDue("nincs aktív SID vagy Weather; 60 perc inaktivitás", false)) updateButtons();
@@ -7622,7 +7403,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 track = new AudioTrack.Builder().setAudioAttributes(attrs).setAudioFormat(format)
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
-                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
                 // RTS control also updates Android views/log widgets, so it must run on the UI thread.
                 // Wait for that transition before starting the RF confirmation audio.
                 final java.util.concurrent.CountDownLatch rtsReady = new java.util.concurrent.CountDownLatch(1);
@@ -7648,7 +7428,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     rogerTonePlaying = false;
                     playbackPttActive = false;
                     setRtsFromPlayback(false, "Adásvégi visszajelző trilla befejeződött");
-                    if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
                 });
             }
         }, "OG-Radio-Zello-Confirm").start();
@@ -7805,7 +7584,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         handler.removeCallbacks(hostPingRelease);
         handler.removeCallbacks(releasePlaybackRts);
         stopCtsPolling();
-        playbackMonitoringEnabled = false;
         stopVoxHoldTone("Gateway leállítása");
 
         // Release Zello PTT and place the radio in receive standby before closing USB.
@@ -7814,10 +7592,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             if (port != null) setRtsFromPlayback(false, "Leállítás: rádió vételi készenlét");
         } catch (Exception ignored) { }
 
-        if (playbackMonitor != null) {
-            try { playbackMonitor.stop(); } catch (Exception ignored) { }
-            playbackMonitor = null;
-        }
 
         synchronized (portLock) {
             try { if (port != null) port.close(); } catch (Exception ignored) { }
