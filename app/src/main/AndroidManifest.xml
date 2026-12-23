@@ -28,10 +28,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <instrumentation
-        android:name="com.indidevs.android.shellom.ShellRunner"
-        android:targetPackage="com.videotourzala.zellogateway"
-        android:label="Orfeusz Shell Permission Runner" />
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
