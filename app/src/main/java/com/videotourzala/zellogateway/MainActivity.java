@@ -232,6 +232,7 @@ public class MainActivity extends Activity {
             "Állapot lekérdezése"
     };
     private static final String PREF_PAPAGAJ_DSP = "papagaj_speech_optimization";
+    private static final String PREF_PAPAGAJ_AUDIO_MODE = "papagaj_audio_mode"; // 0=speech, 1=digital
     private static final int REQUEST_PAPAGAJ_AUDIO_PERMISSION = 8291;
     private ScrollView mainPageScroll;
     private TextView scrollDownHint;
@@ -1371,6 +1372,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         dict.put("Nyelv", new String[]{"Language", "Sprache", "Язык"});
         dict.put("Orfeusz Gateway frissítés", new String[]{"Orfeusz Gateway update", "Orfeusz-Gateway-Update", "Обновление Orfeusz Gateway"});
         dict.put("HANGFELDOLGOZÁS", new String[]{"AUDIO PROCESSING", "AUDIOVERARBEITUNG", "ОБРАБОТКА АУДИО"});
+        dict.put("PAPAGÁJ HANGMÓD", new String[]{"PAPAGAJ AUDIO MODE", "PAPAGEI-AUDIOMODUS", "АУДИОРЕЖИМ РЕТРАНСЛЯТОРА"});
+        dict.put("Beszédoptimalizált mód", new String[]{"Speech-optimized mode", "Sprachoptimierter Modus", "Режим оптимизации речи"});
+        dict.put("Orfeusz rádióchat mód (Telegram és más digitális rádiós adatátvitel)", new String[]{"Orfeusz radio chat mode (Telegram and other digital radio data transmission)", "Orfeusz-Radiochat-Modus (Telegram und andere digitale Funkdatenübertragung)", "Режим радиочата Orfeusz (Telegram и другая цифровая радиопередача данных)"});
         dict.put("Beszédoptimalizáló DSP (szűrés + AGC + limiter)", new String[]{"Speech optimization DSP (filtering + AGC + limiter)", "Sprachoptimierungs-DSP (Filterung + AGC + Limiter)", "DSP оптимизации речи (фильтрация + AGC + ограничитель)"});
         dict.put("Zajzár / halk háttérzaj csökkentése", new String[]{"Noise gate / reduce low-level background noise", "Rauschsperre / leise Hintergrundgeräusche reduzieren", "Шумоподавитель / снижение тихого фонового шума"});
         dict.put("Audio puffer mérete", new String[]{"Audio buffer size", "Audiopuffergröße", "Размер аудиобуфера"});
@@ -1559,17 +1563,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         audioHeader.setTypeface(null, Typeface.BOLD);
         content.addView(audioHeader);
 
-        CheckBox dsp = new CheckBox(this);
-        dsp.setText(tr("Beszédoptimalizáló DSP (szűrés + AGC + limiter)"));
-        dsp.setTextColor(Color.WHITE);
-        dsp.setChecked(gatewayPrefs.getBoolean(PREF_PAPAGAJ_DSP, true));
-        content.addView(dsp);
-
-        CheckBox noise = new CheckBox(this);
-        noise.setText(tr("Zajzár / halk háttérzaj csökkentése"));
-        noise.setTextColor(Color.WHITE);
-        noise.setChecked(gatewayPrefs.getBoolean("papagaj_noise_suppression", true));
-        content.addView(noise);
+        createPapagajAudioModeSelector(content);
 
         TextView bufferTitle = new TextView(this);
         bufferTitle.setText(tr("Audio puffer mérete"));
@@ -1687,17 +1681,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         hint.setPadding(0, dp(8), 0, 0);
         content.addView(hint);
 
-        // Every change is persisted immediately; no separate Save action.
-        dsp.setOnCheckedChangeListener((button, checked) -> {
-            gatewayPrefs.edit().putBoolean(PREF_PAPAGAJ_DSP, checked).apply();
-            if (papagajAudioEngine != null) papagajAudioEngine.setSpeechOptimizationEnabled(checked);
-            logDiagnostic("PAPAGAJ-AUDIO", "Beszédoptimalizáló DSP=" + checked);
-        });
-        noise.setOnCheckedChangeListener((button, checked) -> {
-            gatewayPrefs.edit().putBoolean("papagaj_noise_suppression", checked).apply();
-            if (papagajAudioEngine != null) papagajAudioEngine.setNoiseSuppressionEnabled(checked);
-            logDiagnostic("PAPAGAJ-AUDIO", "Zajzár=" + checked);
-        });
+        // Audio profile is controlled by the shared mode selector.
         bufferGroup.setOnCheckedChangeListener((group, checkedId) -> {
             if (checkedId == -1) return;
             RadioButton selected = group.findViewById(checkedId);
@@ -4780,23 +4764,55 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
 
+    private void applyPapagajAudioMode(int mode) {
+        boolean speechMode = mode == 0;
+        gatewayPrefs.edit().putInt(PREF_PAPAGAJ_AUDIO_MODE, speechMode ? 0 : 1)
+                .putBoolean(PREF_PAPAGAJ_DSP, speechMode)
+                .putBoolean("papagaj_noise_suppression", speechMode)
+                .putBoolean("papagaj_playback_speed_enabled", false).apply();
+        if (papagajAudioEngine != null) {
+            papagajAudioEngine.setSpeechOptimizationEnabled(speechMode);
+            papagajAudioEngine.setNoiseSuppressionEnabled(speechMode);
+            papagajAudioEngine.setPlaybackSpeed(false, gatewayPrefs.getInt("papagaj_playback_speed_factor", 15) / 10f);
+        }
+        logDiagnostic("PAPAGAJ-AUDIO", "Üzemmód=" + (speechMode ? "beszédoptimalizált" : "Orfeusz rádióchat / digitális adat"));
+    }
+
+    private RadioGroup createPapagajAudioModeSelector(LinearLayout parent) {
+        TextView title = new TextView(this);
+        title.setText(tr("PAPAGÁJ HANGMÓD"));
+        title.setTextColor(Color.rgb(255, 145, 55));
+        title.setTextSize(14);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(0, dp(8), 0, dp(3));
+        parent.addView(title);
+        RadioGroup modes = new RadioGroup(this);
+        modes.setOrientation(RadioGroup.VERTICAL);
+        String[] labels = { tr("Beszédoptimalizált mód"), tr("Orfeusz rádióchat mód (Telegram és más digitális rádiós adatátvitel)") };
+        int selectedMode = gatewayPrefs.getInt(PREF_PAPAGAJ_AUDIO_MODE, 0);
+        for (int i = 0; i < labels.length; i++) {
+            RadioButton option = new RadioButton(this);
+            option.setText(labels[i]);
+            option.setTextColor(Color.WHITE);
+            option.setId(ViewGroup.generateViewId());
+            option.setTag(i);
+            modes.addView(option);
+            if (i == selectedMode) modes.check(option.getId());
+        }
+        parent.addView(modes);
+        modes.setOnCheckedChangeListener((group, checkedId) -> {
+            RadioButton selected = group.findViewById(checkedId);
+            if (selected != null && selected.getTag() instanceof Integer) applyPapagajAudioMode((Integer) selected.getTag());
+        });
+        return modes;
+    }
     private void showPapagajAudioSettingsDialog() {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(14);
         content.setPadding(pad, dp(4), pad, dp(4));
 
-        CheckBox dsp = new CheckBox(this);
-        dsp.setText(tr("Beszédoptimalizáló DSP (szűrés + AGC + limiter)"));
-        dsp.setTextColor(Color.WHITE);
-        dsp.setChecked(gatewayPrefs.getBoolean(PREF_PAPAGAJ_DSP, true));
-        content.addView(dsp);
-
-        CheckBox noise = new CheckBox(this);
-        noise.setText(tr("Zajzár / halk háttérzaj csökkentése"));
-        noise.setTextColor(Color.WHITE);
-        noise.setChecked(gatewayPrefs.getBoolean("papagaj_noise_suppression", true));
-        content.addView(noise);
+        createPapagajAudioModeSelector(content);
 
         TextView voxHeader = new TextView(this);
         voxHeader.setText(tr("VOX BEÁLLÍTÁSOK (CSAK VOX ÜZEMMÓDBAN)"));
@@ -4917,21 +4933,12 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         if (selected != null && selected.getTag() instanceof Integer) multiplier = (Integer) selected.getTag();
                     }
                     int newGain = 50 + gainSeek.getProgress() * 5;
-                    boolean dspEnabled = dsp.isChecked();
-                    boolean noiseEnabled = noise.isChecked();
                     gatewayPrefs.edit()
-                            .putBoolean(PREF_PAPAGAJ_DSP, dspEnabled)
-                            .putBoolean("papagaj_noise_suppression", noiseEnabled)
                             .putInt("papagaj_audio_buffer_multiplier", multiplier)
                             .putInt("papagaj_playback_gain_percent", newGain)
                             .apply();
-                    if (papagajAudioEngine != null) {
-                        papagajAudioEngine.setSpeechOptimizationEnabled(dspEnabled);
-                        papagajAudioEngine.setNoiseSuppressionEnabled(noiseEnabled);
-                        papagajAudioEngine.setPlaybackGain(newGain / 100f);
-                    }
-                    logDiagnostic("PAPAGAJ-AUDIO", "Hangbeállítások mentve: DSP=" + dspEnabled
-                            + ", zajzár=" + noiseEnabled + ", puffer=" + multiplier + "x, kimenet=" + newGain + "%");
+                    if (papagajAudioEngine != null) papagajAudioEngine.setPlaybackGain(newGain / 100f);
+                    logDiagnostic("PAPAGAJ-AUDIO", "Hangbeállítások mentve: puffer=" + multiplier + "x, kimenet=" + newGain + "%");
                     Toast.makeText(this, "Papagáj hangbeállítások mentve.", Toast.LENGTH_SHORT).show();
                 }).create();
         dialog.setOnShowListener(v -> styleDialogButtons(dialog));
