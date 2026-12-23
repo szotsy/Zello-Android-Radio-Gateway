@@ -859,6 +859,11 @@ public class MainActivity extends Activity {
         usbReceiverRegistered = true;
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         buildUi();
+        // Always start the first-run permission flow after the UI is ready.
+        // Do not depend on the optional DND reminder or another dialog.
+        handler.postDelayed(() -> {
+            if (!isFinishing() && !isDestroyed()) showPermissionGuideIfNeeded();
+        }, 800L);
         if (gatewayPrefs.getBoolean("vox_hold_enabled", false)) {
             setZelloVoxForegroundService(true);
         }
