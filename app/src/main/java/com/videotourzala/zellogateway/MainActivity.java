@@ -1026,6 +1026,7 @@ public class MainActivity extends Activity {
         String lang = getLanguage();
         if ("hu".equals(lang)) return hu;
         java.util.Map<String, String[]> dict = new java.util.HashMap<>();
+        dict.put("8. A teljes beállítási útmutató a távoli felügyeleti felületen is bármikor elérhető: Beállítások → VOX → Zello VOX – beállítási segédlet.", new String[]{"8. The complete setup guide is also available anytime in the remote management interface: Settings → VOX → Zello VOX – setup guide.", "8. Die vollständige Einrichtungsanleitung ist jederzeit auch in der Remote-Verwaltungsoberfläche verfügbar: Einstellungen → VOX → Zello-VOX – Einrichtungsanleitung.", "8. Полная инструкция по настройке также доступна в любое время в интерфейсе удалённого управления: Настройки → VOX → Руководство по настройке Zello VOX."});
         dict.put("⚠ FIGYELEM! – ZELLO VOX BEÁLLÍTÁS", new String[]{"⚠ WARNING! – ZELLO VOX SETUP", "⚠ ACHTUNG! – ZELLO-VOX-EINRICHTUNG", "⚠ ВНИМАНИЕ! – НАСТРОЙКА ZELLO VOX"});
         dict.put("1. A telefon Ne zavarjanak (DND) módját KAPCSOLD KI.", new String[]{"1. TURN OFF the phone’s Do Not Disturb (DND) mode.", "1. Schalte den Nicht-stören-Modus (DND) des Telefons AUS.", "1. ВЫКЛЮЧИТЕ режим «Не беспокоить» (DND) на телефоне."});
         dict.put("A Zello DND módban nem játssza le a jelzőhangokat, csak a szöveges értesítést. A VOX Starter hangnak hallhatóan le kell játszódnia.", new String[]{"In DND mode, Zello does not play alert sounds; it only shows text notifications. The VOX Starter sound must be audible.", "Im DND-Modus spielt Zello keine Hinweistöne ab, sondern zeigt nur Textbenachrichtigungen. Der VOX-Starter-Ton muss hörbar sein.", "В режиме DND Zello не воспроизводит сигналы, а показывает только текстовые уведомления. Звук VOX Starter должен быть слышен."});
@@ -4962,7 +4963,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 + tr("4. A VOX aktiváló hangot is állítsd be. Töltsd le a VOX Starter hangot az Orfeusz Gateway VOX beállításainál, majd válaszd ki a Zello hangbeállításainál a bejövő üzenethez. A hangnak hallhatóan le kell játszódnia.") + "\n\n"
                 + tr("5. A csengőhang hangerejét állítsd maximumra. A megerősítés után megnyitom a telefon csengőhang-hangerő paneljét; a VOX aktiváló hang ezen a hangcsatornán szólal meg.") + "\n\n"
                 + tr("6. Az értesítések hangját NÉMÍTSD EL, hogy más alkalmazások értesítései ne indítsanak véletlenül rádióadást. A Zello VOX aktiváló hangja maradjon engedélyezve.") + "\n\n"
-                + tr("7. Kapcsold be a rádió saját VOX funkcióját, majd az Orfeusz pilotjel-tesztjével állítsd be a legalacsonyabb stabil hangerőt.");
+                + tr("7. Kapcsold be a rádió saját VOX funkcióját, majd az Orfeusz pilotjel-tesztjével állítsd be a legalacsonyabb stabil hangerőt.") + "\n\n"
+                + tr("8. A teljes beállítási útmutató a távoli felügyeleti felületen is bármikor elérhető: Beállítások → VOX → Zello VOX – beállítási segédlet.");
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         int pad = dp(18);
