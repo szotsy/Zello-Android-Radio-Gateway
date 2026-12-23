@@ -84,11 +84,11 @@ public final class VirtuMicOutput implements AutoCloseable {
         try {
             Shizuku.UserServiceArgs args = new Shizuku.UserServiceArgs(
                     new ComponentName(appContext, VirtuMicUserService.class))
-                    .tag("orfeusz-virtumic")
+                    .tag("orfeusz-virtumic-v4")
                     .daemon(false)
-                    .processNameSuffix("virtumic")
+                    .processNameSuffix("virtumic_v4")
                     .debuggable(false)
-                    .version(3);
+                    .version(4);
             Shizuku.bindUserService(args, connection);
             bound = true;
         } catch (Throwable error) { fail("VirtuMic UserService indítása sikertelen: " + error.getMessage()); }
@@ -130,8 +130,8 @@ public final class VirtuMicOutput implements AutoCloseable {
             try {
                 Shizuku.unbindUserService(new Shizuku.UserServiceArgs(
                         new ComponentName(appContext, VirtuMicUserService.class))
-                        .tag("orfeusz-virtumic").daemon(false).processNameSuffix("virtumic")
-                        .debuggable(false).version(3), connection, true);
+                        .tag("orfeusz-virtumic-v4").daemon(false).processNameSuffix("virtumic_v4")
+                        .debuggable(false).version(4), connection, true);
             } catch (Throwable ignored) { }
         }
         bound = false;
