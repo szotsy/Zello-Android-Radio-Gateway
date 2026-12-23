@@ -4,10 +4,10 @@ import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 
-/** Low-latency 10 kHz VOX pilot. The static track can be prepared before a Zello message arrives. */
+/** Low-latency VOX pilot. The static track can be prepared before a Zello message arrives. */
 public final class VoxHoldToneEngine {
     private static final int SAMPLE_RATE = 48000;
-    private static final int FREQUENCY_HZ = 10000;
+    private static final int FREQUENCY_HZ = 5000;
     private AudioTrack track;
     private volatile int volumePercent = 5;
 
