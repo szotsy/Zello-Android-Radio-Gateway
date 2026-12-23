@@ -24,6 +24,7 @@ android {
         versionCode 144
         versionName '1.11.4'
     }
+}
 
 tasks.register('exportVersionedDebugApk') {
     dependsOn 'assembleDebug'
