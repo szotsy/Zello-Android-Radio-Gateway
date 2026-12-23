@@ -23,7 +23,7 @@ public final class ZelloVoxAudioCapture {
   if(wired==null)throw new IllegalStateException("Nem található vezetékes headset/jack mikrofonbemenet; a beépített mikrofont nem használom helyette.");
   AudioFormat fmt=new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_IN_MONO).build();
   int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT); if(min<=0)throw new IllegalStateException("AudioRecord buffer size query failed: "+min);
-  AudioRecord candidate=new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(fmt).setBufferSizeInBytes(Math.max(min*2,CHUNK*8)).build();
+  AudioRecord candidate=new AudioRecord.Builder().setAudioSource(MediaRecorder.AudioSource.MIC).setAudioFormat(fmt).setBufferSizeInBytes(Math.max(min*4,RATE)).build();
   if(candidate.getState()!=AudioRecord.STATE_INITIALIZED){candidate.release();throw new IllegalStateException("AudioRecord initialization failed.");}
   if(!candidate.setPreferredDevice(wired)){candidate.release();throw new IllegalStateException("Android rejected wired-headset microphone route.");}
   recorder=candidate;running=true;worker=new Thread(()->loop(output,listener),"OG-Zello-Vox-Capture");worker.setPriority(Thread.MAX_PRIORITY);worker.start();
