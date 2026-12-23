@@ -1,9 +1,11 @@
 package com.videotourzala.zellogateway;
 
 import android.content.Context;
+import android.content.ContextWrapper;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.os.AttributionSource;
 import android.os.Binder;
 import android.os.RemoteException;
 import android.util.Log;
@@ -69,7 +71,33 @@ public final class VirtuMicUserService extends IVirtuMicService.Stub {
                         + (captureOutput == android.content.pm.PackageManager.PERMISSION_GRANTED));
             }
 
-            VMicEngine engine = VMicEngineKt.VMicEngine(context);
+            // Shizuku's process runs as UID 2000, but its service Context can still
+            // carry the gateway application's package attribution. AudioFlinger
+            // rejects that impossible UID/package pair (EX_SECURITY). Build a
+            // shell-owned attribution source and make AudioPolicy use that context.
+            String shellPackage = null;
+            String[] shellPackages = context.getPackageManager().getPackagesForUid(uid);
+            if (shellPackages != null) {
+                for (String candidate : shellPackages) {
+                    if ("com.android.shell".equals(candidate)) {
+                        shellPackage = candidate;
+                        break;
+                    }
+                }
+            }
+            if (shellPackage == null) {
+                throw new SecurityException("No package is registered for Shizuku shell UID "
+                        + uid + "; cannot create a valid AudioPolicy attribution.");
+            }
+            final AttributionSource shellAttribution = new AttributionSource.Builder(uid)
+                    .setPackageName(shellPackage)
+                    .build();
+            Context audioContext = new ContextWrapper(context) {
+                @Override public AttributionSource getAttributionSource() {
+                    return shellAttribution;
+                }
+            };
+            VMicEngine engine = VMicEngineKt.VMicEngine(audioContext);
             newHandle = engine.deployMic(mission);
             newTrack = newHandle.createManualTrack();
             if (newTrack == null) {
