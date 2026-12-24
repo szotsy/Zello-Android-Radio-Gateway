@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must be MAJOR.MINOR.PATCH"; exit 1; }
-          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-debug-apk.yml/runs?branch=debug&status=success&per_page=1" --jq '.workflow_runs[0]')"
+          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-debug-apk.yml/runs?branch=debug&status=completed&per_page=50" --jq '[.workflow_runs[] | select(.conclusion == "success")][0]')"
           test "$RUN" != "null" || { echo "::error::No successful DEBUG build found on debug branch."; exit 1; }
           SOURCE_COMMIT="$(printf '%s' "$RUN" | jq -r '.head_sha')"
           SOURCE_BRANCH="$(printf '%s' "$RUN" | jq -r '.head_branch')"
