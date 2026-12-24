@@ -884,6 +884,19 @@ public class MainActivity extends Activity {
                     catch (Exception e) { logDiagnostic("USB-PTT-HIBA", "USB-visszaálláskor az RTS felengedése sikertelen: " + e.getMessage()); }
                     if (!isVoxHoldEnabled() && !gatewayShuttingDown) startCtsPolling();
                 } else {
+                    // There is no fallback transport. Release the Zello side and
+                    // clear radio-TX timers so a lost BLE link cannot leave a
+                    // logical PTT session latched.
+                    receiveDetected = false;
+                    releaseZelloPttIfNeeded();
+                    handler.removeCallbacks(releasePlaybackRts);
+                    handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
+                    playbackGeneration++;
+                    scheduledReleaseGeneration = -1L;
+                    playbackPttActive = false;
+                    activePlaybackConfigurations = 0;
+                    hostPingActive = false;
+                    handler.removeCallbacks(hostPingRelease);
                     rts = rtsActiveLow;
                     updateAdapterBadgeFromUsbList();
                     if (usbManager != null && !usbManager.getDeviceList().isEmpty()) {
