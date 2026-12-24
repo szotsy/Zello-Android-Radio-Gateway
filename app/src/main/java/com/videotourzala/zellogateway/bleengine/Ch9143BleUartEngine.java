@@ -47,6 +47,7 @@ public final class Ch9143BleUartEngine {
     private static final byte UPLOAD_MODEM = (byte) 0x88;
     private static final long CONNECTION_TIMEOUT_MS = 18000L;
     private static final long DISCONNECT_TIMEOUT_MS = 4000L;
+    private static final long WRITE_TIMEOUT_MS = 12000L;
 
     private static final class WriteOperation {
         final byte[] data;
@@ -71,6 +72,8 @@ public final class Ch9143BleUartEngine {
     private volatile boolean scanning;
     private volatile boolean connected;
     private volatile boolean ctsAsserted;
+    private volatile Boolean confirmedRtsTransmit;
+    private volatile Boolean pendingRtsTransmit;
     private volatile boolean disconnectPending;
     private final ArrayDeque<WriteOperation> writeQueue = new ArrayDeque<>();
     private WriteOperation inFlight;
@@ -83,7 +86,19 @@ public final class Ch9143BleUartEngine {
             notifyDisconnected("A CH914x BLE-kapcsolat időtúllépés miatt megszakadt.");
         }
     };
-    private final Runnable disconnectTimeout = () -> {
+    private final Runnable writeTimeout = () -> {
+        WriteOperation failed;
+        synchronized (writeQueue) {
+            if (!writeBusy || inFlight == null || gatt == null) return;
+            failed = inFlight;
+            error("A BLE GATT-írás 12 másodperc alatt nem kapott visszaigazolást; a kapcsolat biztonsági okból lezárult.");
+            if (failed.rtsTransmit != null) clearPendingRtsIfMatches(failed.rtsTransmit);
+            closeGatt();
+        }
+        if (failed.rtsTransmit != null) notifyRtsWriteFailed(failed.rtsTransmit);
+        notifyDisconnected("BLE GATT-írási időtúllépés; újracsatlakozás szükséges.");
+    };
+    private final Runnable disconnectTimeout = () => {
         BluetoothGatt current = gatt;
         if (current != null && disconnectPending) {
             closeGatt();
@@ -141,6 +156,12 @@ public final class Ch9143BleUartEngine {
     public boolean isConnected() { return connected && gatt != null; }
     public boolean isScanning() { return scanning; }
     public boolean isCtsAsserted() { return ctsAsserted; }
+
+    /** Latest requested RTS state, falling back to the last GATT-confirmed state. */
+    public Boolean getEffectiveRtsTransmit() {
+        Boolean pending = pendingRtsTransmit;
+        return pending != null ? pending : confirmedRtsTransmit;
+    }
 
     public void startScan() {
         if (!hasScanPermission()) {
@@ -280,11 +301,14 @@ public final class Ch9143BleUartEngine {
     private void closeGatt() {
         main.removeCallbacks(connectionTimeout);
         main.removeCallbacks(disconnectTimeout);
+        main.removeCallbacks(writeTimeout);
         disconnectPending = false;
         BluetoothGatt previous = gatt;
         gatt = null;
         connected = false;
         ctsAsserted = false;
+        confirmedRtsTransmit = null;
+        pendingRtsTransmit = null;
         writeCharacteristic = null;
         configCharacteristic = null;
         synchronized (writeQueue) {
@@ -431,8 +455,11 @@ public final class Ch9143BleUartEngine {
                 if (!expected.equals(characteristic.getUuid())) return;
                 inFlight = null;
                 writeBusy = false;
+                main.removeCallbacks(writeTimeout);
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     if (completed.rtsTransmit != null) {
+                        confirmedRtsTransmit = completed.rtsTransmit;
+                        clearPendingRtsIfMatches(completed.rtsTransmit);
                         final boolean applied = completed.rtsTransmit;
                         main.post(() -> {
                             Listener current = listener;
@@ -441,7 +468,10 @@ public final class Ch9143BleUartEngine {
                     }
                 } else {
                     error("BLE UART írási hiba: " + status);
-                    if (completed.rtsTransmit != null) notifyRtsWriteFailed(completed.rtsTransmit);
+                    if (completed.rtsTransmit != null) {
+                        clearPendingRtsIfMatches(completed.rtsTransmit);
+                        notifyRtsWriteFailed(completed.rtsTransmit);
+                    }
                 }
                 writeNext();
             }
@@ -485,7 +515,10 @@ public final class Ch9143BleUartEngine {
                     ? configCharacteristic : writeCharacteristic;
             if (target == null) {
                 error("A BLE UART karakterisztika nem érhető el.");
-                if (next.rtsTransmit != null) notifyRtsWriteFailed(next.rtsTransmit);
+                if (next.rtsTransmit != null) {
+                clearPendingRtsIfMatches(next.rtsTransmit);
+                notifyRtsWriteFailed(next.rtsTransmit);
+            }
                 continue;
             }
             target.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
@@ -499,7 +532,11 @@ public final class Ch9143BleUartEngine {
                 started = false;
                 error("A BLE UART írás nem indítható: " + e.getMessage());
             }
-            if (started) return;
+            if (started) {
+                main.removeCallbacks(writeTimeout);
+                main.postDelayed(writeTimeout, WRITE_TIMEOUT_MS);
+                return;
+            }
             writeBusy = false;
             inFlight = null;
             error("A BLE UART adatküldés nem indítható; a küldési sor folytatódik.");
@@ -524,9 +561,17 @@ public final class Ch9143BleUartEngine {
             return false;
         }
         synchronized (writeQueue) {
+            pendingRtsTransmit = rtsTransmit;
             writeQueue.addLast(new WriteOperation(packet, true, rtsTransmit));
             writeNext();
             return connected;
+        }
+    }
+
+    private void clearPendingRtsIfMatches(boolean transmit) {
+        Boolean pending = pendingRtsTransmit;
+        if (pending != null && pending.booleanValue() == transmit) {
+            pendingRtsTransmit = null;
         }
     }
 
