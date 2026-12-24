@@ -115,6 +115,7 @@ jobs:
           sha256sum "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" > "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk.sha256"
 
       - name: Prepare complete four-language release notes
+        id: notes
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ inputs.version }}
@@ -187,7 +188,7 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
           VERSION: ${{ inputs.version }}
           SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
-          NOTES_FILE: ${{ steps.source.outputs.notes_file }}
+          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
           set -euo pipefail
           ARGS=("$VERSION" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk.sha256" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --notes-file "$NOTES_FILE")
