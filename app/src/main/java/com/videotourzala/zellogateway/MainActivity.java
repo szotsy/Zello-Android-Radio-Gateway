@@ -4287,7 +4287,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             selectedRogerTone = tone;
             gatewayPrefs.edit().putInt("roger_tone", tone).apply();
             logDiagnostic("REMOTE", "Roger hang távolról módosítva: " + getRogerToneDisplayName(tone));
-            return "Roger hang mentve: " + ROGER_TONE_NAMES[tone];
+            return "Roger hang mentve: " + getRogerToneDisplayName(tone);
         }
         if ("gatewayScheduleEnabled".equals(key)) {
             boolean on = "true".equalsIgnoreCase(value) || "1".equals(value);
@@ -6448,7 +6448,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         RadioButton[] radios = new RadioButton[ROGER_TONE_NAMES.length];
         for (int i = 0; i < radios.length; i++) {
             radios[i] = new RadioButton(this);
-            radios[i].setText(tr(ROGER_TONE_NAMES[i]));
+            radios[i].setText(tr(getRogerToneDisplayName(i)));
             radios[i].setTextColor(Color.WHITE);
             radios[i].setId(1000 + i);
             radios[i].setButtonTintList(ColorStateList.valueOf(Color.rgb(255, 130, 35)));
@@ -6701,7 +6701,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 });
             }
         }, "OG-Roger-Beep").start();
-        appendAudioLog("Roger hang indítása: " + ROGER_TONE_NAMES[selectedRogerTone]);
+        appendAudioLog("Roger hang indítása: " + getRogerToneDisplayName(selectedRogerTone));
     }
 
     private void updateAudioDiag(String message) {
@@ -8302,7 +8302,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 });
             }
         }, "OG-Radio-Zello-Confirm").start();
-        logDiagnostic("RÁDIÓ→ZELLO", "Rádiós adás vége; visszajelző hang: " + ROGER_TONE_NAMES[radioToZelloConfirmTone]);
+        logDiagnostic("RÁDIÓ→ZELLO", "Rádiós adás vége; visszajelző hang: " + getRogerToneDisplayName(radioToZelloConfirmTone));
     }
 
     private void releaseZelloPttIfNeeded() {
