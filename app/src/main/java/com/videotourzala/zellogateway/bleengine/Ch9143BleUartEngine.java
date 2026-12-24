@@ -67,6 +67,8 @@ public final class Ch9143BleUartEngine {
     private BluetoothAdapter adapter;
     private BluetoothLeScanner scanner;
     private volatile BluetoothGatt gatt;
+    private volatile BluetoothDevice lastConnectedDevice;
+    private volatile int latestRssi = -127;
     private BluetoothGattCharacteristic writeCharacteristic;
     private BluetoothGattCharacteristic configCharacteristic;
     private volatile boolean scanning;
@@ -154,6 +156,7 @@ public final class Ch9143BleUartEngine {
     }
 
     public boolean isConnected() { return connected && gatt != null; }
+    public int getLatestRssi() { return latestRssi; }
     public boolean isScanning() { return scanning; }
     public boolean isCtsAsserted() { return ctsAsserted; }
 
@@ -266,6 +269,8 @@ public final class Ch9143BleUartEngine {
         }
         stopScan();
         closeGatt();
+        lastConnectedDevice = device;
+        latestRssi = -127;
         try {
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE);
             if (gatt == null) {
@@ -281,6 +286,12 @@ public final class Ch9143BleUartEngine {
             closeGatt();
             error("BLE csatlakozás sikertelen: " + e.getMessage());
         }
+    }
+
+    public void restartConnection() {
+        BluetoothDevice target = lastConnectedDevice;
+        if (target == null) { error("Nincs korábban kiválasztott BLE-UART adapter."); return; }
+        connect(target);
     }
 
     public void disconnect() {
@@ -351,6 +362,10 @@ public final class Ch9143BleUartEngine {
                 closeGatt();
                 notifyDisconnected("BLE kapcsolat megszakadt.");
             }
+        }
+
+        @Override public void onReadRemoteRssi(BluetoothGatt source, int rssi, int status) {
+            if (source == gatt && status == BluetoothGatt.GATT_SUCCESS) latestRssi = rssi;
         }
 
         @Override public void onServicesDiscovered(BluetoothGatt source, int status) {
