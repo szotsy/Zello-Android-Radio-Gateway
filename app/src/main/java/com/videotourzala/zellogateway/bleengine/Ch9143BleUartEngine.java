@@ -451,6 +451,7 @@ public final class Ch9143BleUartEngine {
             connected = true;
             ctsAsserted = false;
             main.removeCallbacks(connectionTimeout);
+            try { source.readRemoteRssi(); } catch (Exception ignored) { }
             String name = "CH914x BLE-UART";
             try {
                 if (source.getDevice().getName() != null) name = source.getDevice().getName();
