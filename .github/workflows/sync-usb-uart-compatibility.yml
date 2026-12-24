@@ -1,4 +1,4 @@
-name: Sync USB-UART compatibility data
+name: USB-UART kompatibilitási adatok szinkronizálása
 
 on:
   push:
