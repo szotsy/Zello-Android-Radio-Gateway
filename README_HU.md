@@ -371,6 +371,24 @@ A felsorolás a ténylegesen tesztelt készülékeket tartalmazza. Más készül
 
 <details>
 
+<details>
+
+<summary><strong>1.11.7 – Kiadási megjegyzések</strong></summary>
+
+- WCH CH914x Bluetooth BLE–UART adapter támogatása: eszközkeresés, csatlakozás, RTS-adásvezérlés és CTS-visszajelzés.
+- Egységes BLE/USB adapterkezelés, az USB-UART működés megőrzésével és az adapterek közötti váltás támogatásával.
+- BLE-kapcsolat- és jelszintfigyelés, megbízhatóbb GATT-kommunikáció és PTT-állapot-helyreállítás.
+- OG Remote: BLE-vezérlés, BLE-eszköz jelszintje, valamint a Gateway aktív Wi-Fi-/mobilhálózati jelerősségének kijelzése.
+- Fejlesztett VOX-útmutató, headsetfelismerés és pontosabb PTT/CTS/RTS időzítési diagnosztika.
+- Papagáj mód: AGC, look-ahead limiter, zajcsökkentés és beszéd/digitális rádió hangprofilok.
+- Javított Bluetooth- és helymeghatározási engedélykezelés, első indítási tájékoztatók és stabilitás.
+
+**Minimum Android:** 6.0 (API 23)
+
+[Az 1.11.7-es kiadás és APK](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.7).
+
+</details>
+
 <summary><strong>1.10.63 – Kiadási megjegyzések</strong></summary>
 
 
