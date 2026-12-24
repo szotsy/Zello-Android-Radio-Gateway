@@ -464,7 +464,7 @@ Az adapterek neveit, azonosítóit, tesztállapotát és megjegyzéseit a [közp
 
 
 - A Gradle `versionName` és `versionCode`, az alkalmazásban megjelenő verzió, a diagnosztikai napló és a kiadási leírás legyen összhangban.
-- Az alkalmazás verzióját a kód a Gradle által generált BuildConfig adatokból olvassa.
+- Az alkalmazás egyetlen verzióforrása az `AppVersion.java` (`VERSION_NAME` és `VERSION_CODE`). A Gradle ebből állítja be az APK verzióadatait; a fejléc és a diagnosztikai napló ugyanezt az osztályt használja.
 - A buildelést és a készüléken történő ellenőrzést a kiadás publikálása előtt külön el kell végezni.
 - A teljes AndroidIDE-forrásprojekt külön, verziószámmal elnevezett ZIP-csomagban készül.
 
