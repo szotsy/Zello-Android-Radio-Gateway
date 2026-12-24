@@ -29,6 +29,7 @@ import java.util.UUID;
 public final class Ch9143BleUartEngine {
     public interface Listener {
         void onDeviceFound(BluetoothDevice device, String name, int rssi);
+        default void onRtsWriteFailed(boolean transmit) { }
         void onConnected(String name);
         void onDisconnected(String reason);
         void onSerialData(byte[] data);
@@ -45,6 +46,7 @@ public final class Ch9143BleUartEngine {
     private static final byte SET_FLOW = 0x07;
     private static final byte UPLOAD_MODEM = (byte) 0x88;
     private static final long CONNECTION_TIMEOUT_MS = 18000L;
+    private static final long DISCONNECT_TIMEOUT_MS = 4000L;
 
     private static final class WriteOperation {
         final byte[] data;
@@ -69,6 +71,7 @@ public final class Ch9143BleUartEngine {
     private volatile boolean scanning;
     private volatile boolean connected;
     private volatile boolean ctsAsserted;
+    private volatile boolean disconnectPending;
     private final ArrayDeque<WriteOperation> writeQueue = new ArrayDeque<>();
     private WriteOperation inFlight;
     private boolean writeBusy;
@@ -78,6 +81,13 @@ public final class Ch9143BleUartEngine {
         if (current != null && !connected) {
             closeGatt();
             notifyDisconnected("A CH914x BLE-kapcsolat időtúllépés miatt megszakadt.");
+        }
+    };
+    private final Runnable disconnectTimeout = () -> {
+        BluetoothGatt current = gatt;
+        if (current != null && disconnectPending) {
+            closeGatt();
+            notifyDisconnected("A CH914x BLE-leválasztás nem kapott visszaigazolást; a kapcsolat lezárva.");
         }
     };
 
@@ -191,12 +201,18 @@ public final class Ch9143BleUartEngine {
         @Override public void onScanResult(int callbackType, ScanResult result) {
             if (result == null || result.getDevice() == null) return;
             BluetoothDevice device = result.getDevice();
-            String name = result.getScanRecord() != null
-                    ? result.getScanRecord().getDeviceName() : null;
+            android.bluetooth.le.ScanRecord record = result.getScanRecord();
+            String name = record != null ? record.getDeviceName() : null;
             if (name == null) {
                 try { name = device.getName(); } catch (SecurityException ignored) { }
             }
-            if (isSupportedName(name)) {
+            boolean serviceAdvertised = false;
+            if (record != null && record.getServiceUuids() != null) {
+                android.os.ParcelUuid targetService = new android.os.ParcelUuid(SERVICE);
+                serviceAdvertised = record.getServiceUuids().contains(targetService);
+            }
+            if (isSupportedName(name) || serviceAdvertised) {
+                if (name == null || name.trim().isEmpty()) name = "WCH CH914x BLE-UART";
                 final String foundName = name;
                 final int rssi = result.getRssi();
                 main.post(() -> {
@@ -246,6 +262,9 @@ public final class Ch9143BleUartEngine {
         BluetoothGatt current = gatt;
         if (current == null) return;
         try {
+            disconnectPending = true;
+            main.removeCallbacks(disconnectTimeout);
+            main.postDelayed(disconnectTimeout, DISCONNECT_TIMEOUT_MS);
             current.disconnect();
         } catch (Exception e) {
             closeGatt();
@@ -260,6 +279,8 @@ public final class Ch9143BleUartEngine {
 
     private void closeGatt() {
         main.removeCallbacks(connectionTimeout);
+        main.removeCallbacks(disconnectTimeout);
+        disconnectPending = false;
         BluetoothGatt previous = gatt;
         gatt = null;
         connected = false;
@@ -420,6 +441,7 @@ public final class Ch9143BleUartEngine {
                     }
                 } else {
                     error("BLE UART írási hiba: " + status);
+                    if (completed.rtsTransmit != null) notifyRtsWriteFailed(completed.rtsTransmit);
                 }
                 writeNext();
             }
@@ -463,6 +485,7 @@ public final class Ch9143BleUartEngine {
                     ? configCharacteristic : writeCharacteristic;
             if (target == null) {
                 error("A BLE UART karakterisztika nem érhető el.");
+                if (next.rtsTransmit != null) notifyRtsWriteFailed(next.rtsTransmit);
                 continue;
             }
             target.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
@@ -480,6 +503,7 @@ public final class Ch9143BleUartEngine {
             writeBusy = false;
             inFlight = null;
             error("A BLE UART adatküldés nem indítható; a küldési sor folytatódik.");
+            if (next.rtsTransmit != null) notifyRtsWriteFailed(next.rtsTransmit);
         }
     }
 
@@ -504,6 +528,13 @@ public final class Ch9143BleUartEngine {
             writeNext();
             return connected;
         }
+    }
+
+    private void notifyRtsWriteFailed(boolean transmit) {
+        main.post(() -> {
+            Listener current = listener;
+            if (current != null) current.onRtsWriteFailed(transmit);
+        });
     }
 
     private void parseModem(BluetoothGatt source, byte[] data) {
