@@ -114,15 +114,83 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk"
           sha256sum "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" > "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk.sha256"
 
+      - name: Prepare complete four-language release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
+        run: |
+          set -euo pipefail
+          PREVIOUS_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '[.[] | select(.draft == false) | .tag_name] | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))) | sort_by(split(".") | map(tonumber)) | .[-1] // empty')"
+          if [[ -z "$PREVIOUS_TAG" ]]; then
+            echo "::error::Could not determine previous published release tag."
+            exit 1
+          fi
+          echo "Changes included since $PREVIOUS_TAG through $SOURCE_COMMIT"
+          git fetch --no-tags origin "refs/tags/$PREVIOUS_TAG:refs/tags/$PREVIOUS_TAG"
+          cat > "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt" <<'NOTES'
+          MAGYAR
+          **Újdonságok és fejlesztések**
+          - CH914x BLE-UART támogatás: eszközkeresés, csatlakozás, RTS-adásvezérlés és CTS-visszajelzés.
+          - Egységes BLE/USB adaptervezérlés; a meglévő USB-UART működés megőrzése és az adapterváltások kezelése.
+          - BLE-kapcsolat és jelerősség követése, megbízhatóbb GATT-kommunikáció és PTT-állapot-helyreállítás.
+          - A távoli kezelőfelületen BLE-vezérlés, BLE-eszköz jelszint és a kapuállomás aktív hálózatának (Wi-Fi/mobil) erősségjelzése.
+          - VOX beállítási és tesztelési útmutató, headset-állapot felismerése, valamint pontosabb PTT/CTS/RTS időzítési diagnosztika.
+          - Papagáj mód hangfeldolgozásának fejlesztése: AGC, look-ahead limiter, zajcsökkentés és beszéd/digitális rádió hangprofilok.
+          - Bluetooth- és helymeghatározási engedélyek, első indítási engedélyezési folyamat és tájékoztatók javítása.
+          - Távoli felület, hálózati állapot és BLE-funkciók fordításainak bővítése.
+          - Stabilitási javítások a PTT-állapotok, BLE-kapcsolat, újracsatlakozás és Activity-életciklus kezelésében.
+          
+          ANGOL
+          **New features and improvements**
+          - CH914x BLE-UART support: device discovery, connection, RTS transmit control and CTS feedback.
+          - Unified BLE/USB adapter control while preserving the existing USB-UART implementation and handling adapter switching.
+          - BLE connection and signal monitoring, more reliable GATT communication and PTT state recovery.
+          - Remote interface improvements: BLE controls, BLE device signal level and the gateway's active Wi-Fi/mobile network signal quality.
+          - Improved VOX setup and test guidance, headset-state detection, and more precise PTT/CTS/RTS timing diagnostics.
+          - Papagaj audio processing improvements: AGC, look-ahead limiter, noise reduction, and speech/digital-radio audio profiles.
+          - Improved Bluetooth and location permissions, first-launch permission onboarding and guidance.
+          - Expanded translations for remote interface, network status and BLE features.
+          - Stability improvements for PTT state, BLE connectivity, reconnection and Activity lifecycle handling.
+          
+          DEUTSCH
+          **Neue Funktionen und Verbesserungen**
+          - CH914x-BLE-UART-Unterstützung: Gerätesuche, Verbindung, RTS-Sendesteuerung und CTS-Rückmeldung.
+          - Einheitliche BLE-/USB-Adaptersteuerung bei unveränderter bestehender USB-UART-Implementierung und verbesserter Adapterumschaltung.
+          - Überwachung der BLE-Verbindung und Signalstärke, zuverlässigere GATT-Kommunikation und Wiederherstellung des PTT-Status.
+          - Verbesserte Remote-Oberfläche mit BLE-Steuerung, BLE-Signalstärke und Anzeige der aktiven WLAN-/Mobilfunk-Signalqualität des Gateways.
+          - Verbesserte VOX-Einrichtung und Testhinweise, Headset-Erkennung sowie genauere PTT-/CTS-/RTS-Zeitdiagnose.
+          - Verbesserte Audioverarbeitung im Papagaj-Modus: AGC, Look-ahead-Limiter, Rauschunterdrückung und Audioprofile für Sprache und Digitalfunk.
+          - Verbesserte Bluetooth- und Standortberechtigungen sowie Berechtigungsdialoge beim ersten Start.
+          - Erweiterte Übersetzungen für Remote-Oberfläche, Netzwerkstatus und BLE-Funktionen.
+          - Stabilitätsverbesserungen bei PTT-Status, BLE-Verbindung, Wiederverbindung und Activity-Lifecycle.
+          
+          РУССКИЙ
+          **Новые функции и улучшения**
+          - Поддержка BLE-UART CH914x: поиск устройств, подключение, управление передачей через RTS и получение состояния CTS.
+          - Единое управление BLE/USB-адаптерами с сохранением существующей реализации USB-UART и корректным переключением адаптеров.
+          - Контроль BLE-подключения и уровня сигнала, более надёжная работа GATT и восстановление состояния PTT.
+          - Улучшенный удалённый интерфейс: управление BLE, уровень сигнала BLE-устройства и качество активного Wi-Fi/мобильного сигнала шлюза.
+          - Улучшены настройка и проверка VOX, обнаружение гарнитуры и диагностика времени переключения PTT/CTS/RTS.
+          - Улучшена обработка звука в режиме «Папагай»: AGC, упреждающий лимитер, шумоподавление и профили для речи/цифрового радио.
+          - Улучшены разрешения Bluetooth и геолокации, а также запрос разрешений при первом запуске.
+          - Расширены переводы удалённого интерфейса, сетевого состояния и функций BLE.
+          - Повышена стабильность PTT, BLE-соединения, повторного подключения и обработки жизненного цикла Activity.
+          NOTES
+          python scripts/format_release_notes.py "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
+          test -s "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
+          echo "notes_file=$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt" >> "$GITHUB_OUTPUT"
+
       - name: Publish signed pre-release or release
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ inputs.prerelease }}
           VERSION: ${{ inputs.version }}
           SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
+          NOTES_FILE: ${{ steps.source.outputs.notes_file }}
         run: |
           set -euo pipefail
-          ARGS=("$VERSION" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk.sha256" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --generate-notes)
+          ARGS=("$VERSION" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk.sha256" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --notes-file "$NOTES_FILE")
           if [[ "$PRERELEASE" == "true" ]]; then
             gh release create "${ARGS[@]}" --prerelease
           else
