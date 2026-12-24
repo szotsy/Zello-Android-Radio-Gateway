@@ -5824,8 +5824,21 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // Every real RTS transition resets the idle timer; the maintenance pulse
         // bypasses this method so it never postpones itself accidentally.
         markRadioTxActivity(reason, radioTx);
+        if (bleUartEngine != null && bleUartEngine.isConnected()) {
+            try {
+                bleUartEngine.setRts(radioTx, rtsActiveLow);
+                rts = radioTx ? !rtsActiveLow : rtsActiveLow;
+                logDiagnostic("BLE-RTS", "CH914x RTS PTT=" + (radioTx ? "TX" : "RX") + "; " + reason);
+                updateButtons();
+                appendRtsEvent();
+                appendAudioLog(reason);
+            } catch (Exception e) {
+                logDiagnostic("BLE-RTS-HIBA", e.getMessage());
+            }
+            return;
+        }
         if (port == null) {
-            appendAudioLog(reason + " – USB-soros adapter nincs csatlakoztatva, RTS-parancs nem küldhető.");
+            appendAudioLog(reason + " – nincs csatlakoztatott USB- vagy BLE-UART adapter, RTS-parancs nem küldhető.");
             return;
         }
         try {
