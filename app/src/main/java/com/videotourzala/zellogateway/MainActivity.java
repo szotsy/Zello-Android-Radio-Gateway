@@ -872,7 +872,6 @@ public class MainActivity extends Activity {
             }
             @Override public void onDisconnected(String reason) {
                 if (bleUartEngine == null || bleUartEngine.isConnected()) return;
-                blePttPending = false;
                 ctsBaselineSet = false;
                 previousCts = null;
                 pendingCts = null;
