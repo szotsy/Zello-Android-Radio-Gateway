@@ -6316,6 +6316,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void updateAdapterBadgeFromUsbList() {
         if (adapterBadge == null || usbManager == null) return;
+        if (bleUartEngine != null && bleUartEngine.isConnected()) {
+            updateAdapterBadge(activeAdapterName, true);
+            return;
+        }
         java.util.Collection<android.hardware.usb.UsbDevice> devices = usbManager.getDeviceList().values();
         if (devices.isEmpty()) {
             updateAdapterBadge("NINCS ADAPTER", false);
@@ -7880,7 +7884,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         playbackPttActive = false;
         activePlaybackConfigurations = 0;
         try {
-            if (port != null) { synchronized (portLock) { usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow); } }
+            if (bleUartEngine != null && bleUartEngine.isConnected()) bleUartEngine.setRts(false, rtsActiveLow);
+            else if (port != null) { synchronized (portLock) { usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow); } }
             boolean standbyLevel = rtsActiveLow;
             boolean changed = rts != standbyLevel;
             rts = standbyLevel;
