@@ -669,10 +669,10 @@ public class MainActivity extends Activity {
         @Override public void run() {
             if ((!hourlyAnnouncementEnabled && !weatherAnnouncementEnabled) || gatewayShuttingDown
                     || scheduledStandbyActive) return;
-            if (port == null || usbConnection == null || activeUartBackend == null) {
-                logDiagnostic("TTS", "Az óránkénti bemondás esedékes, de nincs USB-kapcsolat; Host Ping nem küldhető, újrapróbálkozás ütemezve.");
-                sendHostPingForTtsFailure("Nincs USB-kapcsolat");
-                scheduleHourlyAnnouncementRetry("USB-kapcsolat hiánya utáni újrapróbálás");
+            if (!hasRadioAdapter()) {
+                logDiagnostic("TTS", "Az óránkénti bemondás esedékes, de nincs aktív UART-kapcsolat; újrapróbálkozás ütemezve.");
+                sendHostPingForTtsFailure("Nincs UART-kapcsolat");
+                scheduleHourlyAnnouncementRetry("UART-kapcsolat hiánya utáni újrapróbálás");
                 return;
             }
             if (isRadioOrZelloBusyForAnnouncement()) {
@@ -688,16 +688,13 @@ public class MainActivity extends Activity {
             if (!hostPingActive) return;
             hostPingActive = false;
             try {
-                synchronized (portLock) {
-                    if (port != null && usbConnection != null && activeUartBackend != null) {
-                        usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow);
-                        rts = rtsActiveLow;
-                        logDiagnostic("HOST-PING", "500 ms-os életjel lezárva; RTS visszaállítva vételi készenlétbe.");
-                    }
+                if (hasRadioAdapter()) {
+                    sendRadioPtt(false, "Host Ping vége");
+                    logDiagnostic("HOST-PING", "500 ms-os életjel lezárva; RTS visszaállítva vételi készenlétbe.");
                 }
             } catch (Exception e) {
                 logDiagnostic("HOST-PING-HIBA", "Az életjel utáni RTS-visszaállítás hibás: " + e.getMessage());
-                requestUsbRecovery("Életjel utáni RTS-visszaállítási hiba");
+                if (!isBleRadioActive()) requestUsbRecovery("Életjel utáni RTS-visszaállítási hiba");
             }
             lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
             updateButtons();
@@ -706,7 +703,7 @@ public class MainActivity extends Activity {
     private final Runnable hostHealthWatchdog = new Runnable() {
         @Override public void run() {
             if (gatewayShuttingDown) return;
-            if (port != null && activeUsbDevice != null && usbManager != null) {
+            if (!isBleRadioActive() && port != null && activeUsbDevice != null && usbManager != null) {
                 boolean androidStillSeesDevice = false;
                 for (android.hardware.usb.UsbDevice device : usbManager.getDeviceList().values()) {
                     if (device.getDeviceId() == activeUsbDevice.getDeviceId()) {
@@ -1147,9 +1144,9 @@ public class MainActivity extends Activity {
                                 startActivity(i);
                             }
                         } catch (Exception e) { openAppDetailsSettings(); }
-                        permissionGuideResumeStep = 4;
+                        permissionGuideResumeStep = 5;
                     })
-                    .setNegativeButton(tr("KÉSŐBB"), (d, w) -> showPermissionGuideStep(4))
+                    .setNegativeButton(tr("KÉSŐBB"), (d, w) -> showPermissionGuideStep(5))
                     .setCancelable(false).show();
             return;
         }
@@ -2240,8 +2237,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     private void startPapagajMode() {
         if (papagajModeActive) return;
         if (hourlyTts == null && !hourlyTtsInitializing) initializeHourlyTts();
-        if (!isVoxHoldEnabled() && (port == null || activeUartBackend == null)) {
-            Toast.makeText(this, "Papagáj indításához USB–UART adapter szükséges, vagy kapcsold be a VOX módot.", Toast.LENGTH_LONG).show();
+        if (!isVoxHoldEnabled() && !hasRadioAdapter()) {
+            Toast.makeText(this, "Papagáj indításához USB- vagy BLE-UART adapter szükséges, vagy kapcsold be a VOX módot.", Toast.LENGTH_LONG).show();
             return;
         }
         setGatewayMicrophoneForeground(true);
@@ -2515,7 +2512,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         } else {
             stopVoxHoldTest();
             logDiagnostic("VOX-HOLD", "VOX mód=KI; hagyományos USB-UART/CTS vezérlés visszaállítva.");
-            if (port != null && usbConnection != null && activeUartBackend != null && !gatewayShuttingDown) {
+            if (hasUsbRadioConnection() && !isBleRadioActive() && !gatewayShuttingDown) {
                 startCtsPolling();
             }
         }
@@ -2614,11 +2611,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             return;
         }
         try {
-            synchronized (portLock) {
-                if (port == null || activeUartBackend == null) throw new IllegalStateException("USB–UART kapcsolat megszakadt");
-                usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow);
-                rts = transmit ? !rtsActiveLow : rtsActiveLow;
-            }
+            sendRadioPtt(transmit, transmit ? "Papagáj visszajátszás PTT kezdete" : "Papagáj visszajátszás PTT vége");
             handler.post(() -> {
                 markRadioTxActivity(transmit ? "Papagáj visszajátszás PTT kezdete" : "Papagáj visszajátszás PTT vége", transmit);
                 updateButtons();
@@ -4211,7 +4204,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 if (hostPingActive) {
                     handler.removeCallbacks(hostPingRelease);
                     hostPingActive = false;
-                    try { if (port != null) { synchronized (portLock) { usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow); } rts = rtsActiveLow; } } catch (Exception ignored) { }
+                    try { if (hasRadioAdapter()) sendRadioPtt(false, "Host Ping megszakítása TTS bekapcsolásakor"); } catch (Exception ignored) { }
                 }
             } else if (!weatherAnnouncementEnabled) {
                 handler.removeCallbacks(hourlyAnnouncementDue);
@@ -4253,12 +4246,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void forceRadioReceiveForScheduledStandby() {
         try {
-            synchronized (portLock) {
-                if (port != null && activeUartBackend != null) {
-                    usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow);
-                    rts = rtsActiveLow;
-                }
-            }
+            if (hasRadioAdapter()) sendRadioPtt(false, "Időzített üzemszünet");
         } catch (Exception e) {
             logDiagnostic("IDŐZÍTŐ-HIBA", "A rádió vételi készenlétbe állítása sikertelen: " + e.getMessage());
         }
@@ -4421,7 +4409,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (gatewayShuttingDown) return;
         try {
             releaseZelloPttIfNeeded();
-            if (port != null) {
+            if (hasRadioAdapter()) {
                 try { setRtsFromPlayback(false, "Távoli USB újraindítás: rádió vételi készenlét"); }
                 catch (Exception ignored) { }
             }
@@ -5765,7 +5753,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
      * A short watchdog releases RTS if the expected playback callback never arrives.
      */
     private void prepareEchoRadioTransmit(String reason) {
-        if (!playbackMonitoringEnabled || !zelloEchoMessageActive || zelloMessageOutActive || port == null) return;
+        if (!playbackMonitoringEnabled || !zelloEchoMessageActive || zelloMessageOutActive || !hasRadioAdapter()) return;
         if (zelloPttDown || receiveDetected) {
             logDiagnostic("ECHO-PTT", "Echo előkulcsolás elhalasztva: a rádió RX/Zello PTT még aktív.");
             return;
@@ -7355,8 +7343,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             scheduleHourlyAnnouncementRetry("TTS-motor hibája utáni újrapróbálás");
             return;
         }
-        if (port == null || usbConnection == null || activeUartBackend == null || isRadioOrZelloBusyForAnnouncement()) {
-            logDiagnostic("TTS", "A bemondás kihagyva: nincs USB-kapcsolat vagy a csatorna foglalt.");
+        if (!hasRadioAdapter() || isRadioOrZelloBusyForAnnouncement()) {
+            logDiagnostic("TTS", "A bemondás kihagyva: nincs UART-kapcsolat vagy a csatorna foglalt.");
             sendHostPingForTtsFailure("A rádiós bemondás nem indítható");
             scheduleHourlyAnnouncementRetry("bemondásindítási hiba utáni újrapróbálás");
             return;
@@ -7391,8 +7379,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
      */
     private void beginTtsRadioSequence(String text, String utteranceId) {
         if (!hourlyAnnouncementActive) return;
-        if (port == null || usbConnection == null || activeUartBackend == null) {
-            finishHourlyAnnouncement("A frissítés után megszűnt az USB-kapcsolat", false);
+        if (!hasRadioAdapter()) {
+            finishHourlyAnnouncement("A frissítés után megszűnt az UART-kapcsolat", false);
             return;
         }
         if (hourlyTts == null || !hourlyTtsReady || text == null || text.trim().isEmpty()) {
@@ -7574,7 +7562,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private boolean startHostPingIfDue(String reason, boolean ttsFailure) {
-        if (gatewayShuttingDown || port == null || usbConnection == null || activeUartBackend == null
+        if (gatewayShuttingDown || !hasRadioAdapter()
                 || hostPingActive || playbackPttActive || zelloPttDown || zelloMessageInActive
                 || zelloMessageOutActive || receiveDetected || rogerTonePlaying || hourlyAnnouncementActive) {
             logDiagnostic("HOST-PING", "Életjel kihagyva: az USB nem elérhető vagy a rádió foglalt. Ok=" + reason);
@@ -7589,13 +7577,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             return false;
         }
         try {
-            synchronized (portLock) {
-                if (port == null || usbConnection == null || activeUartBackend == null) return false;
-                usbUartEngine.setPtt(activeUartBackend, port, true, rtsActiveLow);
-                rts = !rtsActiveLow;
-                hostPingActive = true;
-                gatewayPrefs.edit().putLong(PREF_LAST_HOST_PING_WALL_MS, now).apply();
-            }
+            sendRadioPtt(true, ttsFailure ? "TTS-hiba utáni Host Ping" : "60 perces Host Ping");
+            hostPingActive = true;
+            gatewayPrefs.edit().putLong(PREF_LAST_HOST_PING_WALL_MS, now).apply();
             logDiagnostic("HOST-PING", (ttsFailure
                     ? "TTS-hiba után " : "60 perc adásmentes idő után ")
                     + "500 ms-os PTT-életjel indul (hang és Roger nélkül). Ok=" + reason);
@@ -7633,15 +7617,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         releaseHourlySpeechPlayer();
         if (pendingHourlySpeechFile != null) { pendingHourlySpeechFile.delete(); pendingHourlySpeechFile = null; }
         try {
-            if (port != null && usbConnection != null && activeUartBackend != null) {
-                synchronized (portLock) {
-                    usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow);
-                    rts = rtsActiveLow;
-                }
-            }
+            if (hasRadioAdapter()) sendRadioPtt(false, "Óránkénti bemondás utáni RTS-felengedés");
         } catch (Exception e) {
             logDiagnostic("STATION-ID-HIBA", "RTS felengedési hiba a bemondás után: " + e.getMessage());
-            requestUsbRecovery("Állomásazonosító utáni RTS-felengedési hiba");
+            if (!isBleRadioActive()) requestUsbRecovery("Állomásazonosító utáni RTS-felengedési hiba");
         }
         logDiagnostic(success ? "STATION-ID" : "STATION-ID-HIBA", reason + (success ? "; rádió vételi készenlétbe állítva." : "; RTS felengedve."));
         lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
@@ -7828,7 +7807,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // Ha legalább egy automatikus TTS-funkció aktív, normál esetben a sikeres
         // bemondás tartja életben az USB-t. Ping csak TTS-hiba esetén kérhető.
         if ((!scheduledStandbyActive && (hourlyAnnouncementEnabled || weatherAnnouncementEnabled)) || gatewayShuttingDown
-                || hostPingActive || port == null || usbConnection == null || activeUartBackend == null
+                || hostPingActive || !hasRadioAdapter()
                 || hourlyAnnouncementActive || playbackPttActive || zelloPttDown || zelloMessageInActive
                 || zelloMessageOutActive || activePlaybackConfigurations > 0 || receiveDetected || rogerTonePlaying) return;
         long idle = SystemClock.elapsedRealtime() - lastRadioTxActivityElapsed;
@@ -7928,12 +7907,12 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private void updateCtsDisplay(boolean validCts, String detail) {
-        if (port == null || usbConnection == null) {
+        if (!hasRadioAdapter()) {
             ctsStatus.setText("● " + tr("NINCS KAPCSOLAT"));
             ctsStatus.setTextColor(Color.rgb(255, 145, 145));
             setStatusPanelBackground(ctsStatus, Color.rgb(67, 25, 28), Color.rgb(190, 65, 65));
             ctsStatus.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            modemStatus.setText(tr("Nincs USB-soros adapter; a CTS vételi állapot nem olvasható."));
+            modemStatus.setText(tr("Nincs aktív UART-adapter; a CTS vételi állapot nem olvasható."));
             return;
         }
         if (!validCts) {
@@ -7951,7 +7930,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         ctsStatus.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
 
-        modemStatus.setText(activeAdapterName + " CTS (közös USB-UART engine): "
+        modemStatus.setText(activeAdapterName + " CTS (aktív UART): "
                 + (validCts ? bit(previousCts != null && previousCts) : "N/A")
                 + "\nRX aktív szint: " + (receiveOnHigh ? "HIGH" : "LOW")
                 + "\nCTS-szintváltások: " + changeCount
@@ -8049,18 +8028,15 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             Toast.makeText(this, "A Gateway időzített üzemszünetben van.", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (port == null && (bleUartEngine == null || !bleUartEngine.isConnected())) return;
+        if (!hasRadioAdapter()) return;
         try {
-            final boolean transmit;
-            synchronized (portLock) {
-                transmit = (rts == rtsActiveLow);
-                if (bleUartEngine != null && bleUartEngine.isConnected()) bleUartEngine.setRts(transmit, rtsActiveLow);
-                else usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow);
-                rts = transmit ? !rtsActiveLow : rtsActiveLow;
-            }
+            final boolean transmit = (rts == rtsActiveLow);
+            boolean synchronous = sendRadioPtt(transmit, transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége");
             markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége", transmit);
-            updateButtons();
-            appendRtsEvent();
+            if (synchronous) {
+                updateButtons();
+                appendRtsEvent();
+            }
         } catch (Exception e) {
             setStatus("RTS hiba: " + e.getMessage());
         }
@@ -8074,11 +8050,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         playbackPttActive = false;
         activePlaybackConfigurations = 0;
         try {
-            if (bleUartEngine != null && bleUartEngine.isConnected()) bleUartEngine.setRts(false, rtsActiveLow);
-            else if (port != null) { synchronized (portLock) { usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow); } }
+            boolean synchronous = hasRadioAdapter() && sendRadioPtt(false, "ALL OFF");
             boolean standbyLevel = rtsActiveLow;
-            boolean changed = rts != standbyLevel;
-            rts = standbyLevel;
+            boolean changed = synchronous && rts != standbyLevel;
+            if (synchronous) rts = standbyLevel;
             if (rtsButton != null) updateButtons();
             if (changed) appendRtsEvent();
         } catch (Exception e) { setStatus("Kikapcsolási hiba: " + e.getMessage()); }
@@ -8086,7 +8061,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void updateButtons() {
         refreshModeDependentUi();
-        boolean interfaceConnected = (port != null && usbConnection != null) || (bleUartEngine != null && bleUartEngine.isConnected());
+        boolean interfaceConnected = hasRadioAdapter();
 
         if (rtsButton != null) {
             rtsButton.setEnabled(interfaceConnected);
@@ -8196,12 +8171,12 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             return;
         }
         if (status != null) {
-            boolean connected = port != null && usbConnection != null
+            boolean connected = hasRadioAdapter()
                     && message != null && (message.toLowerCase(java.util.Locale.ROOT).contains("connected")
                     || message.toLowerCase(java.util.Locale.ROOT).contains("csatlakoztatva")
                     || message.toLowerCase(java.util.Locale.ROOT).contains("verbunden")
                     || message.toLowerCase(java.util.Locale.ROOT).contains("подключ"));
-            boolean disconnected = port == null || usbConnection == null;
+            boolean disconnected = !hasRadioAdapter();
             boolean error = disconnected || (message != null
                     && (message.contains("hiba") || message.contains("HIBA")
                     || message.contains("megtagadva") || message.contains("Nem található")));
@@ -8243,7 +8218,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // Release Zello PTT and place the radio in receive standby before closing USB.
         releaseZelloPttIfNeeded();
         try {
-            if (port != null) setRtsFromPlayback(false, "Leállítás: rádió vételi készenlét");
+            if (hasRadioAdapter()) setRtsFromPlayback(false, "Leállítás: rádió vételi készenlét");
         } catch (Exception ignored) { }
 
         if (playbackMonitor != null) {
@@ -8266,6 +8241,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             usbReceiverRegistered = false;
         }
 
+        if (bleUartEngine != null) {
+            bleUartEngine.close();
+            synchronized (MainActivity.class) { bleUartEngine = null; }
+        }
         stopService(new Intent(this, GatewayKeepAliveService.class));
         // Close the gateway task completely and remove it from Recents.
         // Android may keep the now-idle process cached, but no Activity or service remains running.
@@ -8497,8 +8476,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             // VOX Papagaj drives the radio acoustically through the pilot tone;
             // it does not require USB permission or a connected-device FGS type.
             // Non-VOX Papagaj continues to use the existing USB/RTS path.
-            boolean usbReady = port != null && activeUartBackend != null && activeUsbDevice != null
-                    && usbManager != null && usbManager.hasPermission(activeUsbDevice);
+            boolean usbReady = isBleRadioActive() || (port != null && activeUartBackend != null
+                    && activeUsbDevice != null && usbManager != null && usbManager.hasPermission(activeUsbDevice));
             boolean connectedDeviceRequired = usbReady && (!enabled || !isVoxHoldEnabled());
             service.putExtra("connected_device_active", connectedDeviceRequired);
 
@@ -8507,7 +8486,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             logDiagnostic("PAPAGAJ-POWER", "Mikrofonos előtérszolgáltatás "
                     + (enabled ? "aktiválási" : "kikapcsolási")
                     + " kérés elküldve; VOX=" + isVoxHoldEnabled()
-                    + ", USB/connectedDevice=" + connectedDeviceRequired);
+                    + ", UART/connectedDevice=" + connectedDeviceRequired);
         } catch (Exception e) {
             logDiagnostic("PAPAGAJ-POWER-HIBA", "Mikrofonos előtérszolgáltatás állítása sikertelen: " + e.getMessage());
         }
@@ -8520,8 +8499,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             service.setAction(enabled
                     ? "com.videotourzala.zellogateway.ZELLO_VOX_ON"
                     : "com.videotourzala.zellogateway.ZELLO_VOX_OFF");
-            boolean usbReady = port != null && usbConnection != null && activeUartBackend != null
-                    && activeUsbDevice != null && usbManager != null && usbManager.hasPermission(activeUsbDevice);
+            boolean usbReady = isBleRadioActive() || (port != null && usbConnection != null && activeUartBackend != null
+                    && activeUsbDevice != null && usbManager != null && usbManager.hasPermission(activeUsbDevice));
             service.putExtra("connected_device_active", !enabled && usbReady);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
             else startService(service);
