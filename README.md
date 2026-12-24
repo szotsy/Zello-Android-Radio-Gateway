@@ -12,7 +12,7 @@
 
 ![Orfeusz Gateway – Android, Zello és rádió](images/Orfeuszbanner.png)
 
-Android-based two-way Zello ↔ radio gateway application.
+Android-based two-way Zello ↔ radio gateway application. **Now also compatible with CH914x Bluetooth BLE–UART adapters – no USB cable or OTG connection required.**
 
 > **OPERATING REQUIREMENT:** Always enable **Do Not Disturb** on the Android device running Orfeusz Gateway. Otherwise, notification sounds from the device – including message and system alerts – may be transmitted over the radio.
 >
@@ -60,7 +60,7 @@ The link above always downloads the installer from the latest stable release. Yo
 ### 3. First launch and radio connection
 
 1. On first launch, review and grant the Android permissions actually requested by the application.
-2. Choose the operating mode. Traditional UART/CTS–RTS operation requires a USB–UART adapter and radio interface. **The system can also be used without a USB–UART adapter** through Zello VOX, available experimentally in the 1.11.3 pre-release; this setup requires a suitable audio cable between the phone and radio.
+2. Select the adapter and operating mode. In addition to traditional USB-UART, **version 1.11.7 adds CH914x Bluetooth BLE–UART support**: the app discovers and connects to BLE adapters and handles RTS transmit control and CTS feedback. This also helps on Android devices where simultaneous USB/OTG data connection and charging is difficult. Zello VOX is also available without a UART adapter, using a suitable audio cable.
 3. The 1.11.3 VOX feature is currently a **pre-release test feature**, not a stable release. [Download and details: Orfeusz Gateway 1.11.3](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3). A compatible USB–UART adapter is still required for traditional UART/CTS–RTS mode. Radio choice is not limited to UV-5R or BF-888S; other radios can be used with correctly identified connections and suitable electrical interfacing. See the [English wiring guide](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring-en.html) for details.
 4. The Zello app must also be installed and configured for use on the Android device.
 5. Check the connection status indicators in Orfeusz Gateway before starting radio traffic.
@@ -78,6 +78,8 @@ Because the app is installed directly from GitHub rather than the Google Play St
 <summary><strong>OG Remote – browser-based remote monitoring</strong></summary>
 
 **OG Remote** lets you monitor and manage an Orfeusz Gateway station from another device's browser over your local network. No separate app is required on the monitoring device.
+
+In version 1.11.7, the remote interface also provides **BLE adapter controls and BLE device signal strength**, plus signal-quality information for the Gateway's active network (Wi-Fi or mobile data). Updated status indicators and remote controls make it easier to monitor the station.
 
 The Gateway can run on a phone, tablet or permanently installed Android device. Check its status from a PC, laptop or another phone without physically accessing the Android device.
 
@@ -170,7 +172,8 @@ For older devices with a micro-USB port, the equivalent accessory is an **OTG Y-
 
 - A suitable radio – use is not limited to the Baofeng UV-5R or BF-888S.
 - An audio/PTT radio interface or suitable direct cable connection adapted to the selected radio.
-- **Traditional UART/CTS–RTS mode:** a compatible USB–UART adapter with CTS, GND and RTS physically exposed.
+- **USB–UART mode:** a compatible USB adapter with CTS, GND and RTS physically exposed.
+- **Bluetooth BLE–UART mode:** a WCH CH914x BLE-UART adapter, providing the UART data connection over Bluetooth with RTS transmit control and CTS feedback.
 - **Zello VOX mode:** the 1.11.3 pre-release experimentally supports operation without a USB–UART adapter, using a suitable audio cable between the phone and radio. This is currently a test feature, not part of the stable release.
 - Verified and under-test USB–UART models are listed in the [public compatibility registry](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility-en.html).
 
@@ -417,6 +420,8 @@ APK: [Orfeusz.Gateway_v1.10.62.apk](https://github.com/szotsy/Zello-Android-Radi
 
 
 ### 🇬🇧 English
+
+**Bluetooth BLE–UART adapter:** version 1.11.7 supports the WCH CH914x family, including BLE discovery, connection, RTS transmit control and CTS feedback. Check the exact adapter variant and wiring before use.
 
 **USB–UART adapters:** see the compatibility list for verified, under-test and not-yet-verified models.
 
