@@ -994,6 +994,12 @@ public class MainActivity extends Activity {
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         registerVoxHeadsetDeviceCallback();
         buildUi();
+        if (isBleRadioActive()) {
+            activeAdapterName = "CH914x BLE";
+            updateAdapterBadge(activeAdapterName, true);
+            ensureGatewayServiceForBle();
+            updateButtons();
+        }
         // Always start the first-run permission flow after the UI is ready.
         // Do not depend on the optional DND reminder or another dialog.
         handler.postDelayed(() -> {
@@ -8480,7 +8486,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // is provided by Android's service stop action in a later maintenance build.
         handler.removeCallbacks(usbReconnectWatchdog);
         handler.removeCallbacks(hostHealthWatchdog);
-        handler.removeCallbacks(hostPingRelease);
+        // Keep an already running 500 ms Host Ping release alive across Activity recreation.
+        if (!hostPingActive) handler.removeCallbacks(hostPingRelease);
         if (audioManager != null && voxHeadsetDeviceCallback != null && Build.VERSION.SDK_INT >= 23) {
             try { audioManager.unregisterAudioDeviceCallback(voxHeadsetDeviceCallback); } catch (Exception ignored) { }
             voxHeadsetDeviceCallback = null;
