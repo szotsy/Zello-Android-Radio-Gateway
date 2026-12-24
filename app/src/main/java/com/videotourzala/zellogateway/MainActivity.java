@@ -716,7 +716,7 @@ public class MainActivity extends Activity {
 
     private void handleCtsSample(boolean ctsLevel) {
         if (isVoxHoldEnabled()) return;
-        if (port == null || ctsStatus == null) return;
+        if ((port == null && (bleUartEngine == null || !bleUartEngine.isConnected())) || ctsStatus == null) return;
 
         boolean changed = false;
         lastCtsError = "";
