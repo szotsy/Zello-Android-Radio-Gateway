@@ -1,4 +1,4 @@
-name: Update USB-UART list from published Release
+name: USB-UART lista frissítése a kiadásból
 
 on:
   # Run only when a GitHub Release is actually published.
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing published release tag to process (for example 1.11.2)"
+        description: "A feldolgozandó, már közzétett kiadás címkéje, például 1.11.7"
         required: true
         type: string
 
