@@ -4,8 +4,8 @@ import android.content.Context;
 import android.net.wifi.WifiManager;
 import android.text.format.Formatter;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.BufferedInputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.SocketException;
@@ -35,11 +35,16 @@ public final class RemoteAccessServer {
         String logsText14Days();
         String settingsJson();
         String updateSetting(String key, String value);
+        byte[] customRogerWav();
+        String uploadCustomRogerWav(byte[] wav, String fileName);
+        String deleteCustomRogerWav();
         String execute(String command);
         void logEvent(String category, String message);
     }
 
     public static final int PORT = 18765;
+    private static final int MAX_CUSTOM_WAV_BYTES = 1024 * 1024;
+    private static final int MAX_REQUEST_BODY_BYTES = 16384;
     private final Context context;
     private volatile Bridge bridge;
     private final ExecutorService clients = Executors.newCachedThreadPool();
@@ -103,9 +108,9 @@ public final class RemoteAccessServer {
 
     private void handle(Socket socket) {
         try (Socket s = socket;
-             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));
+             InputStream in = new BufferedInputStream(s.getInputStream());
              OutputStream out = s.getOutputStream()) {
-            String request = in.readLine();
+            String request = readHttpLine(in);
             if (request == null) return;
             String[] first = request.split(" ");
             if (first.length < 2) { respond(out, 400, "text/plain", "Bad request"); return; }
@@ -113,29 +118,32 @@ public final class RemoteAccessServer {
             String requestPath = first[1];
             String path = requestPath.split("\\?", 2)[0];
             int contentLength = 0;
+            String uploadedFileName = "";
             String line;
-            while ((line = in.readLine()) != null && !line.isEmpty()) {
+            while ((line = readHttpLine(in)) != null && !line.isEmpty()) {
                 int colon = line.indexOf(':');
                 if (colon > 0) {
                     String headerName = line.substring(0, colon).trim();
                     String headerValue = line.substring(colon + 1).trim();
                     if ("content-length".equalsIgnoreCase(headerName)) {
-                        try { contentLength = Math.min(16384, Integer.parseInt(headerValue)); }
-                        catch (Exception ignored) { }
+                        try { contentLength = Integer.parseInt(headerValue); }
+                        catch (Exception e) { respond(out, 400, "text/plain; charset=utf-8", "Érvénytelen Content-Length."); return; }
+                    } else if ("x-file-name".equalsIgnoreCase(headerName)) {
+                        uploadedFileName = headerValue;
                     }
                 }
             }
-            String body = "";
-            if ("POST".equalsIgnoreCase(method) && contentLength > 0) {
-                char[] data = new char[contentLength];
-                int read = 0;
-                while (read < contentLength) {
-                    int n = in.read(data, read, contentLength - read);
-                    if (n < 0) break;
-                    read += n;
-                }
-                body = new String(data, 0, read);
+            int bodyLimit = "/api/roger/custom-wav".equals(path) ? MAX_CUSTOM_WAV_BYTES : MAX_REQUEST_BODY_BYTES;
+            if (contentLength < 0) { respond(out, 400, "text/plain; charset=utf-8", "Érvénytelen kérésméret."); return; }
+            if (contentLength > bodyLimit) { respond(out, 413, "text/plain; charset=utf-8", "A feltöltött fájl legfeljebb 1 MB lehet."); return; }
+            byte[] requestBody = new byte[contentLength];
+            int bodyRead = 0;
+            while (bodyRead < contentLength) {
+                int n = in.read(requestBody, bodyRead, contentLength - bodyRead);
+                if (n < 0) { respond(out, 400, "text/plain; charset=utf-8", "A kérés törzse hiányos."); return; }
+                bodyRead += n;
             }
+            String body = new String(requestBody, StandardCharsets.UTF_8);
 
             if ("/".equals(path)) {
                 Bridge current = bridge;
@@ -148,6 +156,16 @@ public final class RemoteAccessServer {
             }
             if (path.startsWith("/roger/") && path.endsWith(".wav")) {
                 String tone = path.substring("/roger/".length(), path.length() - 4);
+                if ("5".equals(tone) || "custom".equals(tone)) {
+                    Bridge current = bridge;
+                    byte[] custom = current == null ? null : current.customRogerWav();
+                    if (custom == null || custom.length < 44) {
+                        respond(out, 404, "text/plain; charset=utf-8", "Nincs feltöltött saját Roger WAV.");
+                        return;
+                    }
+                    respondBytes(out, 200, "audio/wav", custom);
+                    return;
+                }
                 if (!tone.matches("[0-4]")) {
                     respond(out, 404, "text/plain; charset=utf-8", "Roger hang nem található");
                     return;
@@ -159,8 +177,26 @@ public final class RemoteAccessServer {
                 respond(out, 200, "application/json", "{\"service\":\"OG Remote LAN\",\"running\":" + running + "}");
                 return;
             }
+            // Custom Roger WAV upload is limited to a validated 1 MB WAV file.
+            if ("/api/roger/custom-wav".equals(path) && "POST".equalsIgnoreCase(method)) {
+                Bridge current = bridge;
+                String fileName;
+                try { fileName = java.net.URLDecoder.decode(uploadedFileName, "UTF-8"); }
+                catch (Exception ignored) { fileName = uploadedFileName; }
+                String result = current == null ? "A Gateway kezelőfelülete átmenetileg nem érhető el."
+                        : current.uploadCustomRogerWav(requestBody, fileName);
+                boolean success = result != null && result.startsWith("OK:");
+                respond(out, success ? 200 : 400, "application/json; charset=utf-8",
+                        "{\\"result\\":\\""+jsonEscape(result == null ? "Sikertelen WAV-feltöltés." : result)+"\\"}");
+            } else if ("/api/roger/custom-wav".equals(path) && "DELETE".equalsIgnoreCase(method)) {
+                Bridge current = bridge;
+                String result = current == null ? "A Gateway kezelőfelülete átmenetileg nem érhető el."
+                        : current.deleteCustomRogerWav();
+                boolean success = result != null && result.startsWith("OK:");
+                respond(out, success ? 200 : 400, "application/json; charset=utf-8",
+                        "{\\"result\\":\\""+jsonEscape(result == null ? "Sikertelen törlés." : result)+"\\"}");
             // No token or browser pairing: API is available to reachable LAN clients.
-            if ("/api/settings".equals(path) && "GET".equalsIgnoreCase(method)) {
+            } else if ("/api/settings".equals(path) && "GET".equalsIgnoreCase(method)) {
                 Bridge current = bridge;
                 respond(out, 200, "application/json; charset=utf-8", current == null ? "{}" : current.settingsJson());
             } else if ("/api/settings".equals(path) && "POST".equalsIgnoreCase(method)) {
@@ -200,6 +236,19 @@ public final class RemoteAccessServer {
         }
     }
 
+    private static String readHttpLine(InputStream input) throws Exception {
+        StringBuilder line = new StringBuilder();
+        int value;
+        while ((value = input.read()) != -1) {
+            if (value == '\\n') return line.toString();
+            if (value != '\\r') {
+                if (line.length() >= 8192) throw new java.io.IOException("HTTP header line too long");
+                line.append((char) value);
+            }
+        }
+        return line.length() == 0 ? null : line.toString();
+    }
+
     private static boolean isExpectedClientDisconnect(Exception error) {
         Throwable current = error;
         while (current != null) {
@@ -234,7 +283,8 @@ public final class RemoteAccessServer {
 
     private static void respondBytes(OutputStream out, int status, String type, byte[] bytes) throws Exception {
         String label = status == 200 ? "OK" : (status == 401 ? "Unauthorized"
-                : (status == 404 ? "Not Found" : (status == 429 ? "Too Many Requests" : "Bad Request")));
+                : (status == 404 ? "Not Found" : (status == 413 ? "Payload Too Large"
+                : (status == 429 ? "Too Many Requests" : "Bad Request"))));
         String header = "HTTP/1.1 " + status + " " + label + "\r\n"
                 + "Content-Type: " + type + "\r\n"
                 + "Content-Length: " + bytes.length + "\r\n"
