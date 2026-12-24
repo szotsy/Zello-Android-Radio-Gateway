@@ -1,14 +1,10 @@
-name: Promote approved DEBUG build to release
+name: Publish latest DEBUG as signed release
 
 on:
   workflow_dispatch:
     inputs:
-      debug_run_id:
-        description: "Successful DEBUG workflow run ID approved for release"
-        required: true
-        type: string
       version:
-        description: "Release version, for example 1.11.5"
+        description: "Release version, for example 1.11.7"
         required: true
         type: string
       prerelease:
@@ -16,18 +12,17 @@ on:
         required: true
         type: boolean
         default: true
-      source_tag:
-        description: "Android source archive tag used by the DEBUG workflow"
-        required: true
-        type: string
-        default: "1.11.4"
 
 permissions:
   contents: write
   actions: read
 
+concurrency:
+  group: publish-latest-debug-release
+  cancel-in-progress: false
+
 jobs:
-  promote:
+  publish:
     runs-on: ubuntu-latest
     env:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -35,88 +30,57 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Verify the approved DEBUG build
+      - name: Find latest successful DEBUG build
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          DEBUG_RUN_ID: ${{ inputs.debug_run_id }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          [[ "$DEBUG_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid DEBUG run ID"; exit 1; }
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must be MAJOR.MINOR.PATCH"; exit 1; }
-          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID")"
-          printf '%s' "$RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" \
-            '.status == "completed" and .conclusion == "success" and .head_repository.full_name == $repo and .name == "Orfeusz Gateway DEBUG APK"' >/dev/null
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must be MAJOR.MINOR.PATCH"; exit 1; }
+          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-debug-apk.yml/runs?branch=debug&status=success&per_page=1" --jq '.workflow_runs[0]')"
+          test "$RUN" != "null" || { echo "::error::No successful DEBUG build found on debug branch."; exit 1; }
           SOURCE_COMMIT="$(printf '%s' "$RUN" | jq -r '.head_sha')"
           SOURCE_BRANCH="$(printf '%s' "$RUN" | jq -r '.head_branch')"
-          ARTIFACTS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID/artifacts")"
-          ARTIFACT="$(printf '%s' "$ARTIFACTS" | jq -cer --arg commit "$SOURCE_COMMIT" '[.artifacts[] | select(.name == ("Orfeusz-Gateway-debug-" + $commit) and .expired == false)] | if length == 1 then .[0] else error("Expected exactly one unexpired DEBUG APK artifact") end')"
-          ARTIFACT_DIGEST="$(printf '%s' "$ARTIFACT" | jq -r '.digest')"
-          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Invalid artifact digest"; exit 1; }
-          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
-          echo "SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
-          echo "DEBUG_ARTIFACT_DIGEST=$ARTIFACT_DIGEST" >> "$GITHUB_ENV"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "TAG=v$VERSION" >> "$GITHUB_ENV"
-          echo "Approved DEBUG run #$DEBUG_RUN_ID, commit $SOURCE_COMMIT"
+          RUN_ID="$(printf '%s' "$RUN" | jq -r '.id')"
+          [[ "$SOURCE_BRANCH" == "debug" ]] || { echo "::error::Latest successful build is not from debug branch."; exit 1; }
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $VERSION already exists."
+            exit 1
+          fi
+          echo "source_commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Using successful DEBUG run #$RUN_ID at $SOURCE_COMMIT"
 
-      - name: Checkout exact approved workflow commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git init
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "$SOURCE_COMMIT"
-          git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+      - name: Checkout exact DEBUG source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.source_commit }}
+          fetch-depth: 1
 
-      - name: Recreate the approved DEBUG source tree
-        env:
-          SOURCE_TAG: ${{ inputs.source_tag }}
-        run: |
-          set -euo pipefail
-          curl -fL "https://github.com/$GITHUB_REPOSITORY/releases/download/$SOURCE_TAG/Orfeusz.Gateway_Source_v$SOURCE_TAG.zip" -o source.zip
-          unzip -q source.zip -d source
-          PROJECT_DIR="$(find source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          test -n "$PROJECT_DIR"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          git -C "$PROJECT_DIR" apply --recount "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
-          git -C "$PROJECT_DIR" apply --recount "$GITHUB_WORKSPACE/.github/patches/roger-fix-1.11.4.patch"
-          cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a1.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a2.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a3.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a4.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
-          python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
-          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
-          python3 - "$PROJECT_DIR/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java" <<'PY'
-          from pathlib import Path
-          import sys
-          path = Path(sys.argv[1])
-          source = path.read_text(encoding="utf-8")
-          source = source.replace(
-              "    private void maybeRunHostPing() {\n        if (scheduledStandbyActive) return;\n",
-              "    private void maybeRunHostPing() {\n", 1)
-          source = source.replace(
-              "        if (hourlyAnnouncementEnabled || weatherAnnouncementEnabled || gatewayShuttingDown",
-              "        if ((!scheduledStandbyActive && (hourlyAnnouncementEnabled || weatherAnnouncementEnabled)) || gatewayShuttingDown", 1)
-          path.write_text(source, encoding="utf-8")
-          PY
-
-      - name: Set up Java and Android SDK
-        uses: actions/setup-java@v4
+      - name: Set up Java 17 and Android SDK
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
+
+      - name: Accept Android SDK licenses and install build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' -print 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
-
-      - name: Install Android packages
-        run: |
-          set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          cache-read-only: false
 
       - name: Restore official Android signing key
         env:
@@ -132,29 +96,35 @@ jobs:
           test -s "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Build signed release APK from approved source
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Build Release APK
         run: |
           set -euo pipefail
           chmod +x ./gradlew
           ./gradlew --no-daemon clean assembleRelease
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$SOURCE_APK"
-          APK="Orfeusz.Gateway_v$VERSION.apk"
-          cp "$SOURCE_APK" "$GITHUB_WORKSPACE/$APK"
-          echo "APK=$APK" >> "$GITHUB_ENV"
-          sha256sum "$GITHUB_WORKSPACE/$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -v 4 "$SOURCE_APK" "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$ANDROID_KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" \
+            "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk"
+          sha256sum "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" > "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk.sha256"
 
-      - name: Publish GitHub release with automatically generated notes
+      - name: Publish signed pre-release or release
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ inputs.prerelease }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
         run: |
           set -euo pipefail
+          ARGS=("$VERSION" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk.sha256" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --generate-notes)
           if [[ "$PRERELEASE" == "true" ]]; then
-            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" \
-              --title "Orfeusz Gateway $VERSION" --prerelease --generate-notes
+            gh release create "${ARGS[@]}" --prerelease
           else
-            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" \
-              --title "Orfeusz Gateway $VERSION" --generate-notes
+            gh release create "${ARGS[@]}"
           fi
