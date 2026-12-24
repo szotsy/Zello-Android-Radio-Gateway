@@ -1,23 +1,23 @@
-name: Promote approved DEBUG build to release
+name: DEBUG build kiadása – aláírt APK és előzetes verzió
 
 on:
   workflow_dispatch:
     inputs:
       debug_run_id:
-        description: "Successful DEBUG workflow run ID approved for release"
+        description: "A kiadásra jóváhagyott, sikeres DEBUG futás azonosítója"
         required: true
         type: string
       version:
-        description: "Release version, for example 1.11.5"
+        description: "Kiadás verziószáma, például 1.11.7"
         required: true
         type: string
       prerelease:
-        description: "Publish as a pre-release"
+        description: "Előzetes kiadásként (pre-release) tegye közzé"
         required: true
         type: boolean
         default: true
       source_tag:
-        description: "Android source archive tag used by the DEBUG workflow"
+        description: "A DEBUG build által használt Android-forrás archívum címkéje"
         required: true
         type: string
         default: "1.11.4"
