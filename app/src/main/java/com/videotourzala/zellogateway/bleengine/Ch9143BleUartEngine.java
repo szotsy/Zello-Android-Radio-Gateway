@@ -353,6 +353,7 @@ public final class Ch9143BleUartEngine {
                 return;
             }
             if (newState == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
+                try { source.readRemoteRssi(); } catch (Exception ignored) { }
                 try {
                     if (!source.discoverServices()) failConnection(source, "A BLE szolgáltatások keresése nem indítható.");
                 } catch (Exception e) {
@@ -365,7 +366,14 @@ public final class Ch9143BleUartEngine {
         }
 
         @Override public void onReadRemoteRssi(BluetoothGatt source, int rssi, int status) {
-            if (source == gatt && status == BluetoothGatt.GATT_SUCCESS) latestRssi = rssi;
+            if (source == gatt && status == BluetoothGatt.GATT_SUCCESS) {
+                latestRssi = rssi;
+                main.postDelayed(() -> {
+                    if (connected && gatt == source) {
+                        try { source.readRemoteRssi(); } catch (Exception ignored) { }
+                    }
+                }, 5000L);
+            }
         }
 
         @Override public void onServicesDiscovered(BluetoothGatt source, int status) {
