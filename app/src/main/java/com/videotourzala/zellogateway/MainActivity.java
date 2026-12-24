@@ -4074,6 +4074,110 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
 
+    private String sanitizeCustomRogerFileName(String fileName) {
+        String source = fileName == null ? "" : fileName.trim();
+        StringBuilder safe = new StringBuilder();
+        for (int i = 0; i < source.length(); i++) {
+            char c = source.charAt(i);
+            if (c < 32 || c == 127 || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?'
+                    || c == '"' || c == '<' || c == '>' || c == '|') safe.append('_');
+            else safe.append(c);
+        }
+        String result = safe.toString().trim();
+        if (result.isEmpty() || ".".equals(result) || "..".equals(result)) result = "custom_roger.wav";
+        if (!result.toLowerCase(java.util.Locale.ROOT).endsWith(".wav")) result += ".wav";
+        if (result.length() > 100) result = result.substring(0, 96) + ".wav";
+        return result;
+    }
+
+    private String getCustomRogerWavName() {
+        return sanitizeCustomRogerFileName(gatewayPrefs.getString("custom_roger_name", "custom_roger.wav"));
+    }
+
+    private byte[] readCustomRogerWav() {
+        java.io.File file = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
+        if (!file.isFile() || file.length() < 44 || file.length() > MAX_CUSTOM_ROGER_BYTES) return null;
+        try (java.io.InputStream in = new java.io.FileInputStream(file);
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream((int) file.length())) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+            return out.toByteArray();
+        } catch (Exception e) {
+            logDiagnostic("REMOTE-ROGER", "Saját WAV olvasási hiba: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private String storeCustomRogerWav(byte[] wav, String fileName) {
+        java.io.File target = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
+        java.io.File temp = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE + ".tmp");
+        try {
+            if (wav == null || wav.length < 44) throw new java.io.IOException("A fájl nem érvényes WAV.");
+            if (wav.length > MAX_CUSTOM_ROGER_BYTES) throw new java.io.IOException("A WAV fájl nagyobb 1 MB-nál.");
+            decodeWavToRogerPcm(wav);
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
+                out.write(wav);
+                out.flush();
+                out.getFD().sync();
+            }
+            if (target.exists() && !target.delete()) throw new java.io.IOException("A korábbi saját WAV nem cserélhető le.");
+            if (!temp.renameTo(target)) {
+                try (java.io.InputStream in = new java.io.FileInputStream(temp);
+                     java.io.OutputStream out = new java.io.FileOutputStream(target)) {
+                    byte[] buffer = new byte[8192];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                    out.flush();
+                }
+                if (!target.isFile() || target.length() != wav.length) throw new java.io.IOException("A WAV mentése nem sikerült.");
+                temp.delete();
+            }
+            String safeName = sanitizeCustomRogerFileName(fileName);
+            selectedRogerTone = 5;
+            gatewayPrefs.edit().putString("custom_roger_name", safeName)
+                    .putInt("roger_tone", 5).apply();
+            updateRogerBadge();
+            logDiagnostic("ROGER", "Saját WAV feltöltve távoli hozzáférésből: " + safeName + "; méret=" + wav.length + " bájt.");
+            return "OK: Saját WAV feltöltve: " + safeName;
+        } catch (Exception e) {
+            temp.delete();
+            logDiagnostic("REMOTE-ROGER", "Saját WAV feltöltési hiba: " + e.getMessage());
+            return "ERR: WAV feltöltési hiba: " + e.getMessage();
+        }
+    }
+
+    private String deleteCustomRogerWav() {
+        java.io.File custom = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
+        if (custom.exists() && !custom.delete()) return "ERR: A saját WAV nem törölhető.";
+        if (selectedRogerTone == 5) selectedRogerTone = 1;
+        if (radioToZelloConfirmTone == 5) radioToZelloConfirmTone = 1;
+        gatewayPrefs.edit().remove("custom_roger_name")
+                .putInt("roger_tone", selectedRogerTone)
+                .putInt("radio_to_zello_confirm_tone", radioToZelloConfirmTone).apply();
+        updateRogerBadge();
+        logDiagnostic("ROGER", "A saját WAV távolról törölve; a hangválasztók biztonságos alapértékre álltak.");
+        return "OK: Saját WAV törölve.";
+    }
+
+    private String getDisplayNameFromUri(android.net.Uri uri) {
+        if (uri == null) return "custom_roger.wav";
+        android.database.Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(uri,
+                    new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null);
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                if (column >= 0) return sanitizeCustomRogerFileName(cursor.getString(column));
+            }
+        } catch (Exception e) {
+            logDiagnostic("ROGER", "A WAV eredeti fájlneve nem olvasható: " + e.getMessage());
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        return sanitizeCustomRogerFileName(uri.getLastPathSegment());
+    }
+
     private int getRemoteVolumeLevel() {
         AudioManager manager = audioManager != null ? audioManager
                 : (AudioManager) getSystemService(Context.AUDIO_SERVICE);
@@ -4087,6 +4191,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         return "{"
                 + "\"rogerEnabled\":" + rogerEnabled + ","
                 + "\"rogerTone\":" + selectedRogerTone + ","
+                + "\"customRogerAvailable\":" + new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).isFile() + ","
+                + "\"customRogerName\":\"" + remoteJsonEscape(getCustomRogerWavName()) + "\","
                 + "\"radioToZelloConfirmEnabled\":" + gatewayPrefs.getBoolean("radio_to_zello_confirm_enabled", false) + ","
                 + "\"radioToZelloConfirmTone\":" + gatewayPrefs.getInt("radio_to_zello_confirm_tone", 1) + ","
                 + "\"gatewayScheduleEnabled\":" + gatewayPrefs.getBoolean(PREF_GATEWAY_SCHEDULE_ENABLED, false) + ","
@@ -4168,6 +4274,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             int tone;
             try { tone = Integer.parseInt(value); } catch (Exception e) { return "Érvénytelen Roger-hang."; }
             if (tone < 0 || tone >= ROGER_TONE_NAMES.length) return "Érvénytelen Roger-hang.";
+            if (tone == 5 && !new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).isFile())
+                return "Előbb töltsd fel vagy importáld a saját WAV hangot.";
             selectedRogerTone = tone;
             gatewayPrefs.edit().putInt("roger_tone", tone).apply();
             logDiagnostic("REMOTE", "Roger hang távolról módosítva: " + ROGER_TONE_NAMES[tone]);
@@ -4419,6 +4527,43 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 }
 
                 @Override public String settingsJson() { return remoteSettingsJson(); }
+
+                @Override public byte[] customRogerWav() { return readCustomRogerWav(); }
+
+                @Override public String uploadCustomRogerWav(byte[] wav, String fileName) {
+                    final String[] result = new String[]{"ERR: A WAV-feltöltés nem indult el."};
+                    java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                    handler.post(() -> {
+                        try { result[0] = storeCustomRogerWav(wav, fileName); }
+                        catch (Exception e) { result[0] = "ERR: " + e.getMessage(); }
+                        finally { latch.countDown(); }
+                    });
+                    try {
+                        if (!latch.await(10, java.util.concurrent.TimeUnit.SECONDS))
+                            return "ERR: A WAV-feltöltés időtúllépés miatt nem fejeződött be.";
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return "ERR: A WAV-feltöltés megszakadt.";
+                    }
+                    return result[0];
+                }
+
+                @Override public String deleteCustomRogerWav() {
+                    final String[] result = new String[]{"ERR: A törlés nem indult el."};
+                    java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+                    handler.post(() -> {
+                        try { result[0] = MainActivity.this.deleteCustomRogerWav(); }
+                        finally { latch.countDown(); }
+                    });
+                    try {
+                        if (!latch.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                            return "ERR: A törlés időtúllépés miatt nem fejeződött be.";
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return "ERR: A törlés megszakadt.";
+                    }
+                    return result[0];
+                }
 
                 @Override public String updateSetting(String key, String value) {
                     final String[] result = new String[]{"A beállítás feldolgozása folyamatban."};
@@ -5613,6 +5758,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (requestCode == REQUEST_IMPORT_CUSTOM_ROGER && resultCode == RESULT_OK && data != null && data.getData() != null) {
             java.io.File target = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
             java.io.File temp = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE + ".tmp");
+            String originalFileName = getDisplayNameFromUri(data.getData());
             try (java.io.InputStream in = getContentResolver().openInputStream(data.getData());
                  java.io.FileOutputStream out = new java.io.FileOutputStream(temp)) {
                 if (in == null) throw new java.io.IOException("A kiválasztott fájl nem olvasható.");
@@ -5645,7 +5791,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     temp.delete();
                 }
                 selectedRogerTone = 5;
-                gatewayPrefs.edit().putInt("roger_tone", 5).apply();
+                gatewayPrefs.edit().putInt("roger_tone", 5)
+                        .putString("custom_roger_name", originalFileName).apply();
                 Toast.makeText(this, tr("Saját Roger WAV importálva."), Toast.LENGTH_LONG).show();
                 logDiagnostic("ROGER", "Saját WAV importálva, méret: " + total + " bájt.");
             } catch (Exception e) {
