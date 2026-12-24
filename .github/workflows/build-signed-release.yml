@@ -127,6 +127,18 @@ jobs:
           test -f "$PROJECT_DIR/gradle/wrapper/gradle-wrapper.properties"
           test -f "$PROJECT_DIR/app/build.gradle"
 
+          # Never publish an APK whose embedded Android version differs from its release tag.
+          APP_VERSION="$(sed -n 's/.*VERSION_NAME = "\([^"]*\)".*/\1/p' "$PROJECT_DIR/app/src/main/java/com/videotourzala/zellogateway/AppVersion.java")"
+          GRADLE_VERSION="$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" "$PROJECT_DIR/app/build.gradle")"
+          [[ "$APP_VERSION" == "${{ steps.release.outputs.tag }}" ]] || {
+            echo "::error::Source AppVersion.java is $APP_VERSION but release tag is ${{ steps.release.outputs.tag }}."
+            exit 1
+          }
+          [[ "$GRADLE_VERSION" == "${{ steps.release.outputs.tag }}" ]] || {
+            echo "::error::Source app/build.gradle is $GRADLE_VERSION but release tag is ${{ steps.release.outputs.tag }}."
+            exit 1
+          }
+
           # GPL-3.0-only licensing starts with the first post-transition release.
           # Keep historical release rebuilds possible, but require the full
           # corresponding-source notices for 1.10.75 and every later version.
