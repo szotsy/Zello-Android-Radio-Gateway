@@ -540,7 +540,10 @@ public final class Ch9143BleUartEngine {
             writeBusy = false;
             inFlight = null;
             error("A BLE UART adatküldés nem indítható; a küldési sor folytatódik.");
-            if (next.rtsTransmit != null) notifyRtsWriteFailed(next.rtsTransmit);
+            if (next.rtsTransmit != null) {
+                clearPendingRtsIfMatches(next.rtsTransmit);
+                notifyRtsWriteFailed(next.rtsTransmit);
+            }
         }
     }
 
