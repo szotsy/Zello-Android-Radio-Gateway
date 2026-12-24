@@ -6485,7 +6485,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             gatewayPrefs.edit().remove("custom_roger_name")
                     .putInt("roger_tone", selectedRogerTone)
                     .putInt("radio_to_zello_confirm_tone", radioToZelloConfirmTone).apply();
-            if (selectedRogerTone != 5) radios[5].setEnabled(false);
             radios[5].setChecked(false);
             if (selectedRogerTone == 1) radios[1].setChecked(true);
             customInfo.setText(tr("Saját hanghoz válaszd a Saját WAV lehetőséget, majd importálj egy fájlt."));
