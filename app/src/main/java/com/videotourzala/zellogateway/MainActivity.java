@@ -4090,6 +4090,14 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         return result;
     }
 
+    private String getRogerToneDisplayName(int tone) {
+        int safeTone = Math.max(0, Math.min(ROGER_TONE_NAMES.length - 1, tone));
+        String label = ROGER_TONE_NAMES[safeTone];
+        if (safeTone == 5 && new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).isFile())
+            return label + " (" + getCustomRogerWavName() + ")";
+        return label;
+    }
+
     private String getCustomRogerWavName() {
         return sanitizeCustomRogerFileName(gatewayPrefs.getString("custom_roger_name", "custom_roger.wav"));
     }
@@ -4278,7 +4286,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 return "Előbb töltsd fel vagy importáld a saját WAV hangot.";
             selectedRogerTone = tone;
             gatewayPrefs.edit().putInt("roger_tone", tone).apply();
-            logDiagnostic("REMOTE", "Roger hang távolról módosítva: " + ROGER_TONE_NAMES[tone]);
+            logDiagnostic("REMOTE", "Roger hang távolról módosítva: " + getRogerToneDisplayName(tone));
             return "Roger hang mentve: " + ROGER_TONE_NAMES[tone];
         }
         if ("gatewayScheduleEnabled".equals(key)) {
@@ -6367,7 +6375,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         RadioButton[] radios = new RadioButton[ROGER_TONE_NAMES.length];
         for (int i = 0; i < radios.length; i++) {
             radios[i] = new RadioButton(this);
-            radios[i].setText(tr(ROGER_TONE_NAMES[i]));
+            radios[i].setText(tr(getRogerToneDisplayName(i)));
             radios[i].setTextColor(Color.WHITE);
             radios[i].setId(2000 + i);
             radios[i].setButtonTintList(ColorStateList.valueOf(Color.rgb(255, 130, 35)));
@@ -6389,7 +6397,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     updateRadioToZelloConfirmBadge();
                     logDiagnostic("RÁDIÓ→ZELLO", "Adásvégi visszajelzés "
                             + (radioToZelloConfirmEnabled ? "BE" : "KI") + "; hang: "
-                            + ROGER_TONE_NAMES[radioToZelloConfirmTone]);
+                            + getRogerToneDisplayName(radioToZelloConfirmTone));
                 })
                 .setNegativeButton(tr("Mégse"), null).create();
         dialog.setOnShowListener(d -> styleDialogButtons(dialog));
@@ -6451,8 +6459,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         radios[Math.min(selectedRogerTone, radios.length - 1)].setChecked(true);
         panel.addView(choices);
         TextView customInfo = new TextView(this);
-        customInfo.setText(new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).exists()
-                ? tr("Saját WAV importálva. A telefon eredeti fájlja törölhető.")
+        java.io.File customRogerFile = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
+        customInfo.setText(customRogerFile.isFile()
+                ? "Saját WAV: " + getCustomRogerWavName() + " · " + tr("A telefon eredeti fájlja törölhető.")
                 : tr("Saját hanghoz válaszd a Saját WAV lehetőséget, majd importálj egy fájlt."));
         customInfo.setTextColor(Color.LTGRAY);
         customInfo.setTextSize(12);
@@ -6467,10 +6476,15 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         removeCustom.setText(tr("Saját WAV törlése"));
         removeCustom.setOnClickListener(v -> {
             java.io.File custom = new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE);
-            if (custom.exists()) custom.delete();
+            if (custom.exists() && !custom.delete()) {
+                Toast.makeText(this, tr("A saját WAV nem törölhető."), Toast.LENGTH_LONG).show();
+                return;
+            }
             if (selectedRogerTone == 5) selectedRogerTone = 1;
-            gatewayPrefs.edit().putInt("roger_tone", selectedRogerTone).apply();
-            Toast.makeText(this, tr("Saját Roger hang törölve."), Toast.LENGTH_SHORT).show();
+            if (radioToZelloConfirmTone == 5) radioToZelloConfirmTone = 1;
+            gatewayPrefs.edit().remove("custom_roger_name")
+                    .putInt("roger_tone", selectedRogerTone)
+                    .putInt("radio_to_zello_confirm_tone", radioToZelloConfirmTone).apply();
             Toast.makeText(this, tr("Saját Roger hang törölve."), Toast.LENGTH_SHORT).show();
         });
         panel.addView(removeCustom);
@@ -6483,7 +6497,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     gatewayPrefs.edit().putBoolean("roger_enabled", rogerEnabled)
                             .putInt("roger_tone", selectedRogerTone).apply();
                     updateRogerBadge();
-                    logDiagnostic("ROGER", "Roger " + (rogerEnabled ? "BE" : "KI") + "; hang: " + ROGER_TONE_NAMES[selectedRogerTone]);
+                    logDiagnostic("ROGER", "Roger " + (rogerEnabled ? "BE" : "KI") + "; hang: " + getRogerToneDisplayName(selectedRogerTone));
                 })
                 .setNegativeButton(tr("Mégse"), null).create();
         dialog.setOnShowListener(d -> styleDialogButtons(dialog));
