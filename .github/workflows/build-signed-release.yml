@@ -1,4 +1,4 @@
-name: Build signed Android release
+name: Aláírt Android APK készítése
 
 on:
   # Build automatically for both stable and pre-releases.
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing release tag to build (for example: 1.10.67)"
+        description: "A már létező kiadás címkéje, például 1.11.7"
         required: true
         type: string
 
