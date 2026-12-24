@@ -7,8 +7,8 @@ if (!appVersionSource.isFile()) {
     throw new GradleException("AppVersion.java not found: ${appVersionSource}")
 }
 def appVersionText = appVersionSource.getText('UTF-8')
-def appVersionNameMatch = appVersionText =~ /VERSION_NAME\\s*=\\s*"([^"]+)"/
-def appVersionCodeMatch = appVersionText =~ /VERSION_CODE\\s*=\\s*(\\d+)/
+def appVersionNameMatch = appVersionText =~ /VERSION_NAME\s*=\s*"([^"]+)"/
+def appVersionCodeMatch = appVersionText =~ /VERSION_CODE\s*=\s*(\d+)/
 if (!appVersionNameMatch.find() || !appVersionCodeMatch.find()) {
     throw new GradleException("AppVersion.java does not contain valid VERSION_NAME and VERSION_CODE values.")
 }
