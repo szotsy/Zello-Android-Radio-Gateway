@@ -56,6 +56,7 @@ public final class Ch9143BleUartEngine {
     private boolean connected;
     private boolean ctsAsserted;
     private final List<byte[]> writeQueue = new ArrayList<>();
+    private final List<Boolean> configWriteQueue = new ArrayList<>();
     private boolean writeBusy;
 
     public Ch9143BleUartEngine(Context context, Listener listener) {
@@ -179,21 +180,38 @@ public final class Ch9143BleUartEngine {
                 if (descriptor == null) { error("A BLE értesítési descriptor hiányzik."); disconnect(); return; }
                 descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
                 if (!source.writeDescriptor(descriptor)) { error("A BLE értesítés nem kapcsolható be."); disconnect(); return; }
-                connected = true;
-                String name = source.getDevice().getName();
-                main.post(() -> listener.onConnected(name == null ? "CH914x BLE-UART" : name));
             } catch (Exception e) { error("BLE inicializálási hiba: " + e.getMessage()); }
         }
 
         @Override public void onDescriptorWrite(BluetoothGatt source, BluetoothGattDescriptor descriptor, int status) {
-            if (status != BluetoothGatt.GATT_SUCCESS) error("BLE értesítési feliratkozás sikertelen: " + status);
+            if (status != BluetoothGatt.GATT_SUCCESS) { error("BLE értesítési feliratkozás sikertelen: " + status); return; }
+            if (READ.equals(descriptor.getCharacteristic().getUuid())) {
+                BluetoothGattDescriptor modemDescriptor = configCharacteristic == null ? null : configCharacteristic.getDescriptor(CCCD);
+                if (modemDescriptor != null) {
+                    source.setCharacteristicNotification(configCharacteristic, true);
+                    modemDescriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                    if (!source.writeDescriptor(modemDescriptor)) error("A CTS/MODEM értesítés nem kapcsolható be.");
+                    return;
+                }
+                finishConnection(source);
+            } else if (CONFIG.equals(descriptor.getCharacteristic().getUuid())) finishConnection(source);
+        }
+
+        private void finishConnection(BluetoothGatt source) {
+            connected = true;
+            String name = "CH914x BLE-UART";
+            try { if (source.getDevice().getName() != null) name = source.getDevice().getName(); } catch (SecurityException ignored) { }
+            final String connectedName = name;
+            main.post(() -> listener.onConnected(connectedName));
         }
 
         @Override public void onCharacteristicChanged(BluetoothGatt source, BluetoothGattCharacteristic characteristic) {
             byte[] data = characteristic.getValue();
             if (data == null) return;
-            if (READ.equals(characteristic.getUuid())) main.post(() -> listener.onSerialData(data.clone()));
-            else if (CONFIG.equals(characteristic.getUuid())) parseModem(data);
+            if (READ.equals(characteristic.getUuid())) {
+                if (data.length == 7 && data[0] == UPLOAD_MODEM) parseModem(data);
+                else main.post(() -> listener.onSerialData(data.clone()));
+            } else if (CONFIG.equals(characteristic.getUuid())) parseModem(data);
         }
 
         @Override public void onCharacteristicWrite(BluetoothGatt source, BluetoothGattCharacteristic characteristic, int status) {
@@ -207,16 +225,19 @@ public final class Ch9143BleUartEngine {
 
     public void write(byte[] data) {
         if (!isConnected() || data == null || data.length == 0) { error("A BLE-UART adapter nincs csatlakoztatva."); return; }
-        synchronized (writeQueue) { writeQueue.add(data.clone()); writeNext(); }
+        synchronized (writeQueue) { writeQueue.add(data.clone()); configWriteQueue.add(false); writeNext(); }
     }
 
     private void writeNext() {
         if (writeBusy || writeQueue.isEmpty() || gatt == null || writeCharacteristic == null) return;
         byte[] next = writeQueue.remove(0);
+        boolean config = configWriteQueue.remove(0);
+        BluetoothGattCharacteristic target = config ? configCharacteristic : writeCharacteristic;
+        if (target == null) { error("A BLE UART karakterisztika nem érhető el."); return; }
         writeBusy = true;
-        writeCharacteristic.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-        writeCharacteristic.setValue(next);
-        if (!gatt.writeCharacteristic(writeCharacteristic)) {
+        target.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+        target.setValue(next);
+        if (!gatt.writeCharacteristic(target)) {
             writeBusy = false;
             error("A BLE UART adatküldés nem indítható.");
         }
@@ -238,6 +259,7 @@ public final class Ch9143BleUartEngine {
         synchronized (writeQueue) {
             // Config writes share the GATT write queue to prevent overlapping ATT operations.
             writeQueue.add(0, packet);
+            configWriteQueue.add(0, true);
             writeNext();
         }
     }
