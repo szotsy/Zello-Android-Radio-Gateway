@@ -1,7 +1,7 @@
 {
   "tag_name": "1.11.4",
   "name": "Orfeusz Gateway 1.11.4 – VOX és értesítés",
-  "prerelease": true,
+  "prerelease": false,
   "published_at": "2026-12-11T13:47:29Z",
   "html_url": "https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.4",
   "apk_asset": "Orfeusz.Gateway_v1.11.4.apk",
