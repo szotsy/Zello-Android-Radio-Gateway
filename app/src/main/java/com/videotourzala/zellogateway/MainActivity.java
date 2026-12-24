@@ -913,6 +913,16 @@ public class MainActivity extends Activity {
                     if (changed) appendRtsEvent();
                 });
             }
+            @Override public void onRtsWriteFailed(boolean transmit) {
+                handler.post(() -> {
+                    if (blePttPending && pendingBleTransmit == transmit) {
+                        blePttPending = false;
+                        logDiagnostic("BLE-RTS-HIBA", "A CH914x nem igazolta vissza a "
+                                + (transmit ? "TX" : "RX") + " RTS-állapotot; a kijelzett állapot az utolsó sikeres visszaigazolás marad.");
+                        updateButtons();
+                    }
+                });
+            }
             @Override public void onError(String message) {
                 logDiagnostic("BLE-UART-HIBA", message);
                 setStatus(message);
@@ -945,9 +955,8 @@ public class MainActivity extends Activity {
         usbUartEngine = new UsbUartEngine(this);
         synchronized (MainActivity.class) {
             if (bleUartEngine == null) {
-                bleUartEngine = new Ch9143BleUartEngine(this, createBleUartListener());
-            } else {
-                bleUartEngine.setListener(createBleUartListener());
+                // Defer listener registration until the shared controller exists.
+                bleUartEngine = new Ch9143BleUartEngine(this, null);
             }
         }
         radioAdapterController = new RadioAdapterController(portLock,
@@ -959,6 +968,7 @@ public class MainActivity extends Activity {
                         return port != null && usbConnection != null && activeUartBackend != null;
                     }
                 }, bleUartEngine);
+        bleUartEngine.setListener(createBleUartListener());
         voxHoldToneEngine = new VoxHoldToneEngine();
         gatewayPrefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
         if (gatewayPrefs.getBoolean("remote_access_enabled", false)) ensureRemoteAccessServer();
