@@ -1,4 +1,4 @@
-name: Publish latest DEBUG as signed release
+name: Publish current DEBUG as signed release
 
 on:
   workflow_dispatch:
@@ -52,7 +52,7 @@ jobs:
             echo "Existing $APP_VERSION release found; this run will update its APK and release notes."
           fi
           echo "tag=$APP_VERSION" >> "$GITHUB_OUTPUT"
-          echo "Building $APP_VERSION from the latest successful DEBUG build."
+          echo "Building $APP_VERSION from the current DEBUG branch."
       - name: Set up Java 17 and Android SDK
         uses: actions/setup-java@v5
         with:
