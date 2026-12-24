@@ -4317,7 +4317,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 return "Előbb importáld a saját WAV hangot a Gateway készüléken.";
             radioToZelloConfirmTone = tone;
             gatewayPrefs.edit().putInt("radio_to_zello_confirm_tone", tone).apply();
-            logDiagnostic("REMOTE", "Adásvégi visszacsapás hangja távolról módosítva: " + ROGER_TONE_NAMES[tone]);
+            logDiagnostic("REMOTE", "Adásvégi visszacsapás hangja távolról módosítva: " + getRogerToneDisplayName(tone));
             return "Adásvégi visszacsapás hangja mentve.";
         }
         if ("gatewayScheduleEnabled".equals(key)) {
