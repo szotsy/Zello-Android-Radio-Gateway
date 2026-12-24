@@ -3,10 +3,7 @@ name: Publish latest DEBUG as signed release
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: "Release version, for example 1.11.7"
-        required: true
-        type: string
+
       prerelease:
         description: "Publish as a pre-release"
         required: true
@@ -34,10 +31,9 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+
         run: |
           set -euo pipefail
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must be MAJOR.MINOR.PATCH"; exit 1; }
           RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-debug-apk.yml/runs?branch=debug&status=completed&per_page=50" --jq '[.workflow_runs[] | select(.conclusion == "success")][0]')"
           test "$RUN" != "null" || { echo "::error::No successful DEBUG build found on debug branch."; exit 1; }
           SOURCE_COMMIT="$(printf '%s' "$RUN" | jq -r '.head_sha')"
@@ -56,7 +52,6 @@ jobs:
           fi
           echo "source_commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Using successful DEBUG run #$RUN_ID at $SOURCE_COMMIT"
 
       - name: Checkout exact DEBUG source
@@ -65,18 +60,20 @@ jobs:
           ref: ${{ steps.source.outputs.source_commit }}
           fetch-depth: 1
 
-      - name: Verify app version matches requested release
+      - name: Resolve release version automatically
+        id: version
         env:
-          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          APP_VERSION="$(sed -n 's/.*VERSION_NAME = "\([^"]*\)".*/\1/p' app/src/main/java/com/videotourzala/zellogateway/AppVersion.java)"
-          GRADLE_VERSION="$(sed -n "s/.*versionName '\([^']*\)'.*/\1/p" app/build.gradle)"
-          test -n "$APP_VERSION" && test -n "$GRADLE_VERSION"
-          [[ "$APP_VERSION" == "$VERSION" ]] || { echo "::error::AppVersion.java is $APP_VERSION but release input is $VERSION."; exit 1; }
-          [[ "$GRADLE_VERSION" == "$VERSION" ]] || { echo "::error::app/build.gradle is $GRADLE_VERSION but release input is $VERSION."; exit 1; }
-          echo "Verified release version $VERSION in both Android version sources."
-
+          APP_VERSION="$(sed -n 's/.*VERSION_NAME = "\\([^"]*\\)".*/\\1/p' app/src/main/java/com/videotourzala/zellogateway/AppVersion.java)"
+          [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid app version: $APP_VERSION"; exit 1; }
+          if gh release view "$APP_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $APP_VERSION already exists. Delete the old pre-release first if you intend to replace it."
+            exit 1
+          fi
+          echo "tag=$APP_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building $APP_VERSION from the latest successful DEBUG build."
       - name: Set up Java 17 and Android SDK
         uses: actions/setup-java@v5
         with:
@@ -127,16 +124,16 @@ jobs:
             --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
             --key-pass env:ANDROID_KEY_PASSWORD \
-            --out "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" \
+            --out "$RUNNER_TEMP/Orfeusz.Gateway_v${{ steps.version.outputs.tag }}.apk" \
             "$RUNNER_TEMP/aligned.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk"
-          sha256sum "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" > "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk.sha256"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Orfeusz.Gateway_v${{ steps.version.outputs.tag }}.apk"
+          sha256sum "$RUNNER_TEMP/Orfeusz.Gateway_v${{ steps.version.outputs.tag }}.apk" > "$RUNNER_TEMP/Orfeusz.Gateway_v${{ steps.version.outputs.tag }}.apk.sha256"
 
       - name: Prepare complete four-language release notes
         id: notes
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.tag }}
           SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
         run: |
           set -euo pipefail
@@ -204,7 +201,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ inputs.prerelease }}
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ steps.version.outputs.tag }}
           SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
           NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
