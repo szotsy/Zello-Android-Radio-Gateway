@@ -113,8 +113,6 @@ public class MainActivity extends Activity {
     private UsbUartEngine usbUartEngine;
     private static volatile Ch9143BleUartEngine bleUartEngine;
     private RadioAdapterController radioAdapterController;
-    private boolean blePttPending = false;
-    private boolean pendingBleTransmit = false;
     private final java.util.LinkedHashMap<String, BluetoothDevice> bleFoundDevices = new java.util.LinkedHashMap<>();
     private static final int REQUEST_BLE_PERMISSIONS = 7301;
     private boolean bleScanPendingAfterPermission = false;
@@ -908,19 +906,19 @@ public class MainActivity extends Activity {
                     if (!isBleRadioActive()) return;
                     boolean changed = rts != (transmit ? !rtsActiveLow : rtsActiveLow);
                     rts = transmit ? !rtsActiveLow : rtsActiveLow;
-                    if (blePttPending && pendingBleTransmit == transmit) blePttPending = false;
                     updateButtons();
                     if (changed) appendRtsEvent();
                 });
             }
             @Override public void onRtsWriteFailed(boolean transmit) {
                 handler.post(() -> {
-                    if (blePttPending && pendingBleTransmit == transmit) {
-                        blePttPending = false;
-                        logDiagnostic("BLE-RTS-HIBA", "A CH914x nem igazolta vissza a "
-                                + (transmit ? "TX" : "RX") + " RTS-állapotot; a kijelzett állapot az utolsó sikeres visszaigazolás marad.");
-                        updateButtons();
+                    Boolean confirmed = bleUartEngine == null ? null : bleUartEngine.getConfirmedRtsTransmit();
+                    if (confirmed != null) {
+                        rts = confirmed ? !rtsActiveLow : rtsActiveLow;
                     }
+                    logDiagnostic("BLE-RTS-HIBA", "A CH914x nem igazolta vissza a "
+                            + (transmit ? "TX" : "RX") + " RTS-állapotot; a kijelzett állapot az utolsó sikeres visszaigazolás marad.");
+                    updateButtons();
                 });
             }
             @Override public void onError(String message) {
@@ -979,6 +977,10 @@ public class MainActivity extends Activity {
         receiveOnHigh = gatewayPrefs.getBoolean("cts_active_high", true);
         voxHoldToneEngine.setVolumePercent(gatewayPrefs.getInt("vox_hold_volume_percent", 5));
         rtsActiveLow = gatewayPrefs.getBoolean("rts_active_low", true);
+        if (bleUartEngine != null && bleUartEngine.isConnected()) {
+            Boolean restoredBleRts = bleUartEngine.getEffectiveRtsTransmit();
+            if (restoredBleRts != null) rts = restoredBleRts ? !rtsActiveLow : rtsActiveLow;
+        }
         rogerEnabled = gatewayPrefs.getBoolean("roger_enabled", true);
         selectedRogerTone = Math.max(0, Math.min(5, gatewayPrefs.getInt("roger_tone", 1)));
         radioToZelloConfirmEnabled = gatewayPrefs.getBoolean("radio_to_zello_confirm_enabled", false);
@@ -5948,13 +5950,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (radioAdapterController == null) throw new IllegalStateException("A rádióadapter-vezérlő nem inicializált.");
         boolean synchronous = radioAdapterController.setPtt(transmit, rtsActiveLow);
         if (synchronous) {
-            blePttPending = false;
             rts = transmit ? !rtsActiveLow : rtsActiveLow;
         } else {
-            // BLE GATT writes are asynchronous. Keep the latest requested
-            // logical state so rapid manual toggles build on pending commands.
-            blePttPending = true;
-            pendingBleTransmit = transmit;
+            // The BLE engine tracks both queued and confirmed RTS states;
+            // this survives Activity recreation and keeps rapid toggles ordered.
             logDiagnostic("BLE-RTS", "CH914x PTT-parancs GATT-nyugtára vár: "
                     + (transmit ? "TX" : "RX") + "; " + reason);
         }
@@ -8090,8 +8089,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         if (!hasRadioAdapter()) return;
         try {
-            final boolean transmit = isBleRadioActive() && blePttPending
-                    ? !pendingBleTransmit : (rts == rtsActiveLow);
+            Boolean effectiveBleTransmit = isBleRadioActive() && bleUartEngine != null
+                    ? bleUartEngine.getEffectiveRtsTransmit() : null;
+            final boolean transmit = effectiveBleTransmit != null
+                    ? !effectiveBleTransmit : (rts == rtsActiveLow);
             boolean synchronous = sendRadioPtt(transmit, transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége");
             markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége", transmit);
             if (synchronous) {
