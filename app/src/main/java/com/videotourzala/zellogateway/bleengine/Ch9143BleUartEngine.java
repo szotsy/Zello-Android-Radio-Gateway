@@ -14,17 +14,17 @@ import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanResult;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.ArrayDeque;
 import java.util.UUID;
 
 /**
- * Independent BLE-UART transport for WCH CH9143/CH9140 devices.
- * Deliberately separate from UsbUartEngine and UsbUartAdapterBackend.
+ * Independent BLE-UART transport for WCH CH9143/CH9140/CH9141 devices.
+ * This engine never opens, resets or modifies the USB-UART transport.
  */
 public final class Ch9143BleUartEngine {
     public interface Listener {
@@ -34,6 +34,7 @@ public final class Ch9143BleUartEngine {
         void onSerialData(byte[] data);
         void onCtsChanged(boolean asserted);
         void onError(String message);
+        default void onRtsChanged(boolean transmit) { }
     }
 
     private static final UUID SERVICE = UUID.fromString("0000fff0-0000-1000-8000-00805f9b34fb");
@@ -43,27 +44,53 @@ public final class Ch9143BleUartEngine {
     private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
     private static final byte SET_FLOW = 0x07;
     private static final byte UPLOAD_MODEM = (byte) 0x88;
+    private static final long CONNECTION_TIMEOUT_MS = 18000L;
+
+    private static final class WriteOperation {
+        final byte[] data;
+        final boolean config;
+        final Boolean rtsTransmit;
+
+        WriteOperation(byte[] data, boolean config, Boolean rtsTransmit) {
+            this.data = data.clone();
+            this.config = config;
+            this.rtsTransmit = rtsTransmit;
+        }
+    }
 
     private final Context context;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final Listener listener;
+    private volatile Listener listener;
     private BluetoothAdapter adapter;
     private BluetoothLeScanner scanner;
-    private BluetoothGatt gatt;
+    private volatile BluetoothGatt gatt;
     private BluetoothGattCharacteristic writeCharacteristic;
     private BluetoothGattCharacteristic configCharacteristic;
-    private boolean scanning;
-    private boolean connected;
-    private boolean ctsAsserted;
-    private final List<byte[]> writeQueue = new ArrayList<>();
-    private final List<Boolean> configWriteQueue = new ArrayList<>();
+    private volatile boolean scanning;
+    private volatile boolean connected;
+    private volatile boolean ctsAsserted;
+    private final ArrayDeque<WriteOperation> writeQueue = new ArrayDeque<>();
+    private WriteOperation inFlight;
     private boolean writeBusy;
+
+    private final Runnable connectionTimeout = () -> {
+        BluetoothGatt current = gatt;
+        if (current != null && !connected) {
+            closeGatt();
+            notifyDisconnected("A CH914x BLE-kapcsolat időtúllépés miatt megszakadt.");
+        }
+    };
 
     public Ch9143BleUartEngine(Context context, Listener listener) {
         this.context = context.getApplicationContext();
         this.listener = listener;
         BluetoothManager manager = (BluetoothManager) this.context.getSystemService(Context.BLUETOOTH_SERVICE);
         this.adapter = manager == null ? null : manager.getAdapter();
+    }
+
+    /** Allows a recreated Activity to receive events without replacing a live GATT session. */
+    public void setListener(Listener listener) {
+        this.listener = listener;
     }
 
     public static boolean isSupportedName(String name) {
@@ -73,63 +100,156 @@ public final class Ch9143BleUartEngine {
     }
 
     private boolean hasPermission(String permission) {
-        return Build.VERSION.SDK_INT < 31 || context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (Manifest.permission.BLUETOOTH_SCAN.equals(permission)
+                    || Manifest.permission.BLUETOOTH_CONNECT.equals(permission)) {
+                return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+            }
+        }
+        if (Manifest.permission.BLUETOOTH_SCAN.equals(permission)) {
+            return Build.VERSION.SDK_INT < 23
+                    || context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                    == PackageManager.PERMISSION_GRANTED;
+        }
+        return true;
     }
 
-    private boolean canScan() {
-        return adapter != null && adapter.isEnabled()
-                && hasPermission(Manifest.permission.BLUETOOTH_SCAN)
+    public boolean hasScanPermission() {
+        return hasPermission(Manifest.permission.BLUETOOTH_SCAN)
                 && hasPermission(Manifest.permission.BLUETOOTH_CONNECT);
     }
 
+    public boolean isBluetoothEnabled() {
+        try {
+            return adapter != null && adapter.isEnabled()
+                    && (Build.VERSION.SDK_INT < 31 || hasPermission(Manifest.permission.BLUETOOTH_CONNECT));
+        } catch (SecurityException ignored) {
+            return false;
+        }
+    }
+
     public boolean isConnected() { return connected && gatt != null; }
+    public boolean isScanning() { return scanning; }
     public boolean isCtsAsserted() { return ctsAsserted; }
 
     public void startScan() {
-        if (!canScan()) { error("Bluetooth engedély vagy bekapcsolt Bluetooth szükséges."); return; }
+        if (!hasScanPermission()) {
+            error("A BLE-kereséshez Bluetooth- vagy helymeghatározási engedély szükséges.");
+            return;
+        }
+        if (!isBluetoothEnabled()) {
+            error("A BLE-kereséshez kapcsold be a Bluetooth-t.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 30
+                && !isLocationEnabled()) {
+            error("Android 6–11 alatt a BLE-kereséshez a helymeghatározást is be kell kapcsolni.");
+            return;
+        }
+
         stopScan();
-        scanner = adapter.getBluetoothLeScanner();
-        if (scanner == null) { error("A BLE kereső nem érhető el."); return; }
         try {
+            scanner = adapter.getBluetoothLeScanner();
+            if (scanner == null) {
+                error("A BLE-kereső nem érhető el.");
+                return;
+            }
             scanner.startScan(scanCallback);
             scanning = true;
-        } catch (Exception e) { error("BLE keresés nem indítható: " + e.getMessage()); }
+        } catch (SecurityException e) {
+            error("A Bluetooth-kereséshez nincs meg a szükséges engedély: " + e.getMessage());
+        } catch (Exception e) {
+            error("BLE keresés nem indítható: " + e.getMessage());
+        }
+    }
+
+    private boolean isLocationEnabled() {
+        try {
+            LocationManager locationManager =
+                    (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+            if (locationManager == null) return false;
+            if (Build.VERSION.SDK_INT >= 28) return locationManager.isLocationEnabled();
+            return locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)
+                    || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     public void stopScan() {
-        if (!scanning || scanner == null) return;
-        try { if (hasPermission(Manifest.permission.BLUETOOTH_SCAN)) scanner.stopScan(scanCallback); }
-        catch (Exception ignored) { }
+        if (!scanning) return;
+        try {
+            if (scanner != null && hasPermission(Manifest.permission.BLUETOOTH_SCAN)) {
+                scanner.stopScan(scanCallback);
+            }
+        } catch (Exception ignored) { }
         scanning = false;
+        scanner = null;
     }
 
     private final ScanCallback scanCallback = new ScanCallback() {
         @Override public void onScanResult(int callbackType, ScanResult result) {
+            if (result == null || result.getDevice() == null) return;
             BluetoothDevice device = result.getDevice();
-            String name = result.getScanRecord() != null ? result.getScanRecord().getDeviceName() : null;
-            if (name == null) try { name = device.getName(); } catch (SecurityException ignored) { }
+            String name = result.getScanRecord() != null
+                    ? result.getScanRecord().getDeviceName() : null;
+            if (name == null) {
+                try { name = device.getName(); } catch (SecurityException ignored) { }
+            }
             if (isSupportedName(name)) {
                 final String foundName = name;
-                main.post(() -> listener.onDeviceFound(device, foundName, result.getRssi()));
+                final int rssi = result.getRssi();
+                main.post(() -> {
+                    Listener current = listener;
+                    if (current != null) current.onDeviceFound(device, foundName, rssi);
+                });
             }
         }
-        @Override public void onScanFailed(int errorCode) { error("BLE keresési hiba: " + errorCode); }
+
+        @Override public void onScanFailed(int errorCode) {
+            scanning = false;
+            scanner = null;
+            error("BLE keresési hiba: " + errorCode);
+        }
     };
 
     public void connect(BluetoothDevice device) {
-        if (device == null || !hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
-            error("Bluetooth csatlakozási engedély szükséges."); return;
+        if (device == null) {
+            error("Nincs kiválasztott BLE-eszköz.");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 31 && !hasPermission(Manifest.permission.BLUETOOTH_CONNECT)) {
+            error("Bluetooth csatlakozási engedély szükséges.");
+            return;
         }
         stopScan();
         closeGatt();
-        try { gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE); }
-        catch (Exception e) { error("BLE csatlakozás sikertelen: " + e.getMessage()); }
+        try {
+            gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE);
+            if (gatt == null) {
+                error("A BLE-csatlakozás nem indult el.");
+                return;
+            }
+            main.removeCallbacks(connectionTimeout);
+            main.postDelayed(connectionTimeout, CONNECTION_TIMEOUT_MS);
+        } catch (SecurityException e) {
+            closeGatt();
+            error("Nincs Bluetooth-csatlakozási engedély: " + e.getMessage());
+        } catch (Exception e) {
+            closeGatt();
+            error("BLE csatlakozás sikertelen: " + e.getMessage());
+        }
     }
 
     public void disconnect() {
         stopScan();
-        if (gatt != null) {
-            try { gatt.disconnect(); } catch (Exception ignored) { }
+        BluetoothGatt current = gatt;
+        if (current == null) return;
+        try {
+            current.disconnect();
+        } catch (Exception e) {
+            closeGatt();
+            notifyDisconnected("BLE leválasztási hiba: " + e.getMessage());
         }
     }
 
@@ -139,137 +259,274 @@ public final class Ch9143BleUartEngine {
     }
 
     private void closeGatt() {
+        main.removeCallbacks(connectionTimeout);
+        BluetoothGatt previous = gatt;
+        gatt = null;
         connected = false;
+        ctsAsserted = false;
         writeCharacteristic = null;
         configCharacteristic = null;
-        if (gatt != null) {
-            try { gatt.close(); } catch (Exception ignored) { }
-            gatt = null;
+        synchronized (writeQueue) {
+            writeQueue.clear();
+            inFlight = null;
+            writeBusy = false;
         }
+        if (previous != null) {
+            try { previous.close(); } catch (Exception ignored) { }
+        }
+    }
+
+    private void notifyDisconnected(String reason) {
+        main.post(() -> {
+            Listener current = listener;
+            if (current != null) current.onDisconnected(reason);
+        });
     }
 
     private final BluetoothGattCallback callback = new BluetoothGattCallback() {
         @Override public void onConnectionStateChange(BluetoothGatt source, int status, int newState) {
+            if (source != gatt) return;
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                main.post(() -> listener.onDisconnected("GATT hiba: " + status));
                 closeGatt();
+                notifyDisconnected("GATT kapcsolat hiba: " + status);
                 return;
             }
             if (newState == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
-                gatt = source;
-                source.discoverServices();
+                try {
+                    if (!source.discoverServices()) failConnection(source, "A BLE szolgáltatások keresése nem indítható.");
+                } catch (Exception e) {
+                    failConnection(source, "BLE szolgáltatásfelderítési hiba: " + e.getMessage());
+                }
             } else if (newState == android.bluetooth.BluetoothProfile.STATE_DISCONNECTED) {
                 closeGatt();
-                main.post(() -> listener.onDisconnected("BLE kapcsolat megszakadt."));
+                notifyDisconnected("BLE kapcsolat megszakadt.");
             }
         }
 
         @Override public void onServicesDiscovered(BluetoothGatt source, int status) {
-            if (status != BluetoothGatt.GATT_SUCCESS) { error("BLE szolgáltatások nem olvashatók."); return; }
+            if (source != gatt) return;
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                failConnection(source, "BLE szolgáltatások nem olvashatók: " + status);
+                return;
+            }
             BluetoothGattService service = source.getService(SERVICE);
-            if (service == null) { error("Nem található a CH914x FFF0 szolgáltatása."); disconnect(); return; }
+            if (service == null) {
+                failConnection(source, "Nem található a CH914x FFF0 szolgáltatása.");
+                return;
+            }
             BluetoothGattCharacteristic read = service.getCharacteristic(READ);
             writeCharacteristic = service.getCharacteristic(WRITE);
             configCharacteristic = service.getCharacteristic(CONFIG);
             if (read == null || writeCharacteristic == null || configCharacteristic == null) {
-                error("Hiányzó CH914x UART karakterisztika."); disconnect(); return;
+                failConnection(source, "Hiányzó CH914x UART karakterisztika.");
+                return;
             }
             try {
-                source.setCharacteristicNotification(read, true);
-                BluetoothGattDescriptor descriptor = read.getDescriptor(CCCD);
-                if (descriptor == null) { error("A BLE értesítési descriptor hiányzik."); disconnect(); return; }
-                descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-                if (!source.writeDescriptor(descriptor)) { error("A BLE értesítés nem kapcsolható be."); disconnect(); return; }
-            } catch (Exception e) { error("BLE inicializálási hiba: " + e.getMessage()); }
-        }
-
-        @Override public void onDescriptorWrite(BluetoothGatt source, BluetoothGattDescriptor descriptor, int status) {
-            if (status != BluetoothGatt.GATT_SUCCESS) { error("BLE értesítési feliratkozás sikertelen: " + status); return; }
-            if (READ.equals(descriptor.getCharacteristic().getUuid())) {
-                BluetoothGattDescriptor modemDescriptor = configCharacteristic == null ? null : configCharacteristic.getDescriptor(CCCD);
-                if (modemDescriptor != null) {
-                    source.setCharacteristicNotification(configCharacteristic, true);
-                    modemDescriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-                    if (!source.writeDescriptor(modemDescriptor)) error("A CTS/MODEM értesítés nem kapcsolható be.");
+                if (!source.setCharacteristicNotification(read, true)) {
+                    failConnection(source, "A BLE UART értesítések nem engedélyezhetők.");
                     return;
                 }
+                BluetoothGattDescriptor descriptor = read.getDescriptor(CCCD);
+                if (descriptor == null) {
+                    failConnection(source, "A BLE UART értesítési descriptor hiányzik.");
+                    return;
+                }
+                descriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                if (!source.writeDescriptor(descriptor)) {
+                    failConnection(source, "A BLE UART értesítésre feliratkozás nem indítható.");
+                }
+            } catch (Exception e) {
+                failConnection(source, "BLE inicializálási hiba: " + e.getMessage());
+            }
+        }
+
+        @Override public void onDescriptorWrite(BluetoothGatt source,
+                                                 BluetoothGattDescriptor descriptor, int status) {
+            if (source != gatt || descriptor == null) return;
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                failConnection(source, "BLE értesítési feliratkozás sikertelen: " + status);
+                return;
+            }
+            BluetoothGattCharacteristic characteristic = descriptor.getCharacteristic();
+            if (characteristic == null) return;
+            if (READ.equals(characteristic.getUuid())) {
+                BluetoothGattDescriptor modemDescriptor = configCharacteristic == null
+                        ? null : configCharacteristic.getDescriptor(CCCD);
+                if (modemDescriptor != null) {
+                    try {
+                        if (!source.setCharacteristicNotification(configCharacteristic, true)) {
+                            failConnection(source, "A CTS/MODEM értesítés nem engedélyezhető.");
+                            return;
+                        }
+                        modemDescriptor.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                        if (!source.writeDescriptor(modemDescriptor)) {
+                            failConnection(source, "A CTS/MODEM értesítésre feliratkozás nem indítható.");
+                        }
+                    } catch (Exception e) {
+                        failConnection(source, "CTS/MODEM értesítés inicializálási hiba: " + e.getMessage());
+                    }
+                } else {
+                    finishConnection(source);
+                }
+            } else if (CONFIG.equals(characteristic.getUuid())) {
                 finishConnection(source);
-            } else if (CONFIG.equals(descriptor.getCharacteristic().getUuid())) finishConnection(source);
+            }
         }
 
         private void finishConnection(BluetoothGatt source) {
+            if (source != gatt) return;
             connected = true;
+            ctsAsserted = false;
+            main.removeCallbacks(connectionTimeout);
             String name = "CH914x BLE-UART";
-            try { if (source.getDevice().getName() != null) name = source.getDevice().getName(); } catch (SecurityException ignored) { }
+            try {
+                if (source.getDevice().getName() != null) name = source.getDevice().getName();
+            } catch (SecurityException ignored) { }
             final String connectedName = name;
-            main.post(() -> listener.onConnected(connectedName));
+            main.post(() -> {
+                Listener current = listener;
+                if (current != null && source == gatt) current.onConnected(connectedName);
+            });
         }
 
-        @Override public void onCharacteristicChanged(BluetoothGatt source, BluetoothGattCharacteristic characteristic) {
-            byte[] data = characteristic.getValue();
-            if (data == null) return;
-            if (READ.equals(characteristic.getUuid())) {
-                if (data.length == 7 && data[0] == UPLOAD_MODEM) parseModem(data);
-                else main.post(() -> listener.onSerialData(data.clone()));
-            } else if (CONFIG.equals(characteristic.getUuid())) parseModem(data);
+        @Override public void onCharacteristicChanged(BluetoothGatt source,
+                                                       BluetoothGattCharacteristic characteristic) {
+            if (characteristic != null) handleCharacteristicData(source, characteristic, characteristic.getValue());
         }
 
-        @Override public void onCharacteristicWrite(BluetoothGatt source, BluetoothGattCharacteristic characteristic, int status) {
+        @Override public void onCharacteristicChanged(BluetoothGatt source,
+                                                       BluetoothGattCharacteristic characteristic,
+                                                       byte[] value) {
+            handleCharacteristicData(source, characteristic, value);
+        }
+
+        @Override public void onCharacteristicWrite(BluetoothGatt source,
+                                                    BluetoothGattCharacteristic characteristic, int status) {
+            if (source != gatt || characteristic == null) return;
             synchronized (writeQueue) {
+                WriteOperation completed = inFlight;
+                if (!writeBusy || completed == null) return;
+                UUID expected = completed.config ? CONFIG : WRITE;
+                if (!expected.equals(characteristic.getUuid())) return;
+                inFlight = null;
                 writeBusy = false;
-                if (status != BluetoothGatt.GATT_SUCCESS) error("BLE UART írási hiba: " + status);
+                if (status == BluetoothGatt.GATT_SUCCESS) {
+                    if (completed.rtsTransmit != null) {
+                        final boolean applied = completed.rtsTransmit;
+                        main.post(() -> {
+                            Listener current = listener;
+                            if (current != null && source == gatt) current.onRtsChanged(applied);
+                        });
+                    }
+                } else {
+                    error("BLE UART írási hiba: " + status);
+                }
                 writeNext();
             }
         }
     };
 
+    private void handleCharacteristicData(BluetoothGatt source,
+                                          BluetoothGattCharacteristic characteristic, byte[] value) {
+        if (source != gatt || characteristic == null || value == null) return;
+        final byte[] data = value.clone();
+        if (READ.equals(characteristic.getUuid())) {
+            if (data.length == 7 && data[0] == UPLOAD_MODEM) {
+                parseModem(source, data);
+            } else {
+                main.post(() -> {
+                    Listener current = listener;
+                    if (current != null && source == gatt) current.onSerialData(data);
+                });
+            }
+        } else if (CONFIG.equals(characteristic.getUuid())) {
+            parseModem(source, data);
+        }
+    }
+
     public void write(byte[] data) {
-        if (!isConnected() || data == null || data.length == 0) { error("A BLE-UART adapter nincs csatlakoztatva."); return; }
-        synchronized (writeQueue) { writeQueue.add(data.clone()); configWriteQueue.add(false); writeNext(); }
+        if (!isConnected() || data == null || data.length == 0) {
+            error("A BLE-UART adapter nincs csatlakoztatva.");
+            return;
+        }
+        synchronized (writeQueue) {
+            writeQueue.addLast(new WriteOperation(data, false, null));
+            writeNext();
+        }
     }
 
     private void writeNext() {
-        if (writeBusy || writeQueue.isEmpty() || gatt == null) return;
-        byte[] next = writeQueue.remove(0);
-        boolean config = configWriteQueue.remove(0);
-        BluetoothGattCharacteristic target = config ? configCharacteristic : writeCharacteristic;
-        if (target == null) { error("A BLE UART karakterisztika nem érhető el."); return; }
-        writeBusy = true;
-        target.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-        target.setValue(next);
-        if (!gatt.writeCharacteristic(target)) {
+        if (writeBusy || !connected || gatt == null) return;
+        while (!writeQueue.isEmpty()) {
+            WriteOperation next = writeQueue.removeFirst();
+            BluetoothGattCharacteristic target = next.config
+                    ? configCharacteristic : writeCharacteristic;
+            if (target == null) {
+                error("A BLE UART karakterisztika nem érhető el.");
+                continue;
+            }
+            target.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+            target.setValue(next.data);
+            writeBusy = true;
+            inFlight = next;
+            boolean started;
+            try {
+                started = gatt.writeCharacteristic(target);
+            } catch (Exception e) {
+                started = false;
+                error("A BLE UART írás nem indítható: " + e.getMessage());
+            }
+            if (started) return;
             writeBusy = false;
-            error("A BLE UART adatküldés nem indítható.");
+            inFlight = null;
+            error("A BLE UART adatküldés nem indítható; a küldési sor folytatódik.");
         }
     }
 
     /** WCH SDK SET_FLOW packet: command, length(5), reserved, flow, DTR, RTS, checksum. */
-    public void setRts(boolean transmit, boolean activeLow) {
+    public boolean setRts(boolean transmit, boolean activeLow) {
         int electricalRts = (transmit != activeLow) ? 1 : 0;
         byte[] packet = new byte[] { SET_FLOW, 0x00, 0x05, 0x00, 0x00, 0x00,
                 (byte) electricalRts, 0x00 };
         int sum = 0;
         for (int i = 3; i < 7; i++) sum += packet[i] & 0xff;
         packet[7] = (byte) sum;
-        writeConfig(packet);
+        return writeConfig(packet, transmit);
     }
 
-    private void writeConfig(byte[] packet) {
-        if (!isConnected() || configCharacteristic == null) { error("A CH914x konfigurációs csatorna nem elérhető."); return; }
+    private boolean writeConfig(byte[] packet, boolean rtsTransmit) {
+        if (!isConnected() || configCharacteristic == null) {
+            error("A CH914x konfigurációs csatorna nem elérhető.");
+            return false;
+        }
         synchronized (writeQueue) {
-            // Config writes share the GATT write queue to prevent overlapping ATT operations.
-            writeQueue.add(0, packet);
-            configWriteQueue.add(0, true);
+            writeQueue.addLast(new WriteOperation(packet, true, rtsTransmit));
             writeNext();
+            return connected;
         }
     }
 
-    private void parseModem(byte[] data) {
-        if (data == null || data.length != 7 || data[0] != UPLOAD_MODEM) return;
+    private void parseModem(BluetoothGatt source, byte[] data) {
+        if (source != gatt || data == null || data.length != 7 || data[0] != UPLOAD_MODEM) return;
         boolean asserted = (data[5] & 0x10) != 0;
         ctsAsserted = asserted;
-        main.post(() -> listener.onCtsChanged(asserted));
+        main.post(() -> {
+            Listener current = listener;
+            if (current != null && source == gatt) current.onCtsChanged(asserted);
+        });
     }
 
-    private void error(String message) { main.post(() -> listener.onError(message)); }
+    private void failConnection(BluetoothGatt source, String message) {
+        if (source != gatt) return;
+        error(message);
+        closeGatt();
+        notifyDisconnected(message);
+    }
+
+    private void error(String message) {
+        main.post(() -> {
+            Listener current = listener;
+            if (current != null) current.onError(message);
+        });
+    }
 }
