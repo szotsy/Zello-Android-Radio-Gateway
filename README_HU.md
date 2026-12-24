@@ -12,7 +12,7 @@
 
 ![Orfeusz Gateway – Android, Zello és rádió](images/Orfeuszbanner.png)
 
-Androidos, kétirányú Zello–rádió kapuállomás.
+Androidos, kétirányú Zello–rádió kapuállomás. **Már CH914x Bluetooth BLE–UART adapterrel is használható – USB-kábel és OTG kapcsolat nélkül.**
 
 > **ÜZEMELTETÉSI ALAPFELTÉTEL:** az Orfeusz Gateway-t futtató Android-eszközön mindig kapcsold be a **Ne zavarjanak** módot! Ellenkező esetben a készülék értesítési hangjai – például üzenet- és rendszerértesítések – a rádió adásába kerülhetnek.
 >
@@ -62,7 +62,7 @@ A fenti hivatkozás mindig a legfrissebb stabil kiadás telepítőjét tölti le
 ### 3. Első indítás és rádió csatlakoztatása
 
 1. Első indításkor olvasd el, és add meg az alkalmazás által ténylegesen kért Android-engedélyeket.
-2. Válaszd ki az üzemmódot. A hagyományos UART/CTS–RTS működéshez USB–UART adapter és rádióinterfész szükséges. **USB–UART adapter nélkül is használható a rendszer** az 1.11.3-as tesztverzióban elérhető Zello VOX móddal: ehhez egy megfelelő audio-kábel kell a telefon és a rádió közé.
+2. Válaszd ki az adaptert és az üzemmódot. A hagyományos USB-UART mellett az **1.11.7-es verziótól CH914x BLE–UART Bluetooth adapterrel is működik a rendszer**: az alkalmazás BLE-eszközöket keres, csatlakozik, és kezeli az RTS-adásvezérlést, valamint a CTS-visszajelzést. Így olyan Android-eszközökön is használható, ahol az USB/OTG adatkapcsolat és a töltés egyidejű megoldása nehézkes. USB-UART adapter nélkül a Zello VOX mód is használható, megfelelő audio-kábellel.
 3. Az 1.11.3-as VOX funkció egyelőre **pre-release, tesztverziós lehetőség**. [Az 1.11.3-as tesztverzió letöltése és részletei](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.3). A hagyományos UART/CTS–RTS módhoz továbbra is kompatibilis USB–UART adapter szükséges; a rádiótípus nincs UV-5R-re vagy BF-888S-re korlátozva, megfelelő bekötési pontok és elektromos illesztés mellett más rádió is használható. A részletes bekötést a [magyar bekötési útmutató](https://szotsy.github.io/Zello-Android-Radio-Gateway/wiring.html) ismerteti.
 4. A Zello alkalmazásnak is telepítve és használatra beállítva kell lennie az Android-eszközön.
 5. Ellenőrizd az Orfeusz Gateway felületén a csatlakozási állapotokat, mielőtt rádiós forgalmazást kezdesz.
@@ -81,6 +81,8 @@ Mivel az alkalmazás nem a Google Play Áruházból, hanem közvetlenül a GitHu
 <summary><strong>OG Remote – böngészős távoli felügyelet</strong></summary>
 
 Az **OG Remote** segítségével egy másik eszköz böngészőjéből, helyi hálózaton keresztül felügyelheted és kezelheted az Orfeusz Gateway kapuállomást. A felügyelethez használt eszközre nem kell külön alkalmazást telepíteni.
+
+Az 1.11.7-es verzióban a távoli felület már a **BLE-adapter kezelését és a BLE-eszköz jelszintjét** is megjeleníti. Követhető továbbá a Gateway által használt aktív hálózat (Wi-Fi vagy mobilhálózat) jelerőssége. A felület frissített állapotjelzésekkel és távoli vezérléssel segíti a kapuállomás felügyeletét.
 
 A Gateway futhat telefonon, táblagépen vagy állandóan telepített Android-eszközön. Az állapotát PC-ről, laptopról vagy másik telefonról is ellenőrizheted anélkül, hogy fizikailag hozzá kellene férned a Gateway-t futtató készülékhez.
 
@@ -162,7 +164,8 @@ Régebbi, micro-USB csatlakozós készülékeknél az ennek megfelelő megoldás
 
 - Megfelelő rádió – nem kizárólag Baofeng UV-5R vagy BF-888S használható.
 - A kiválasztott rádióhoz illesztett audio/PTT rádióinterfész vagy megfelelő közvetlen kábelezés.
-- **Hagyományos UART/CTS–RTS mód:** kompatibilis USB–UART adapter, amelyen a CTS, GND és RTS jelek elérhetők.
+- **USB–UART mód:** kompatibilis USB-adapter, amelyen a CTS, GND és RTS jelek elérhetők.
+- **Bluetooth BLE–UART mód:** WCH CH914x BLE-UART adapter, amely Bluetooth-kapcsolaton keresztül biztosítja az UART adatkapcsolatot, RTS-adásvezérléssel és CTS-visszajelzéssel.
 - **Zello VOX mód:** az 1.11.3-as pre-release tesztverzióban USB–UART adapter nélkül is használható; ehhez egy megfelelő audio-kábel szükséges a telefon és a rádió közé. Ez még tesztelés alatt álló funkció.
 - Az USB–UART adapterek igazolt és vizsgálat alatt álló típusait a [nyilvános kompatibilitási lista](https://szotsy.github.io/Zello-Android-Radio-Gateway/usb-uart-compatibility.html) tartalmazza.
 
@@ -405,6 +408,8 @@ A kiadás APK-ja: [Orfeusz.Gateway_v1.10.62.apk](https://github.com/szotsy/Zello
 
 <summary><strong>Hardverkompatibilitás</strong></summary>
 
+
+**Bluetooth BLE–UART adapter:** az 1.11.7-es verzió támogatja a WCH CH914x családot, eszközkereséssel, BLE-csatlakozással, RTS-adásvezérléssel és CTS-visszajelzéssel. A támogatás a CH914x BLE-UART adapterekre vonatkozik; a pontos adapterváltozat és a bekötés ellenőrzése továbbra is szükséges.
 
 **USB–UART adapterek:** a kompatibilitási lista mutatja az igazolt, tesztelés alatt álló és még nem igazolt típusokat.
 
