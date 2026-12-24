@@ -113,6 +113,8 @@ public class MainActivity extends Activity {
     private UsbUartEngine usbUartEngine;
     private static volatile Ch9143BleUartEngine bleUartEngine;
     private RadioAdapterController radioAdapterController;
+    private boolean blePttPending = false;
+    private boolean pendingBleTransmit = false;
     private final java.util.LinkedHashMap<String, BluetoothDevice> bleFoundDevices = new java.util.LinkedHashMap<>();
     private static final int REQUEST_BLE_PERMISSIONS = 7301;
     private boolean bleScanPendingAfterPermission = false;
@@ -872,6 +874,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onDisconnected(String reason) {
                 if (bleUartEngine == null || bleUartEngine.isConnected()) return;
+                blePttPending = false;
                 ctsBaselineSet = false;
                 previousCts = null;
                 pendingCts = null;
@@ -903,9 +906,11 @@ public class MainActivity extends Activity {
             @Override public void onRtsChanged(boolean transmit) {
                 handler.post(() -> {
                     if (!isBleRadioActive()) return;
+                    boolean changed = rts != (transmit ? !rtsActiveLow : rtsActiveLow);
                     rts = transmit ? !rtsActiveLow : rtsActiveLow;
+                    if (blePttPending && pendingBleTransmit == transmit) blePttPending = false;
                     updateButtons();
-                    appendRtsEvent();
+                    if (changed) appendRtsEvent();
                 });
             }
             @Override public void onError(String message) {
@@ -5926,8 +5931,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (radioAdapterController == null) throw new IllegalStateException("A rádióadapter-vezérlő nem inicializált.");
         boolean synchronous = radioAdapterController.setPtt(transmit, rtsActiveLow);
         if (synchronous) {
+            blePttPending = false;
             rts = transmit ? !rtsActiveLow : rtsActiveLow;
         } else {
+            // BLE GATT writes are asynchronous. Keep the latest requested
+            // logical state so rapid manual toggles build on pending commands.
+            blePttPending = true;
+            pendingBleTransmit = transmit;
             logDiagnostic("BLE-RTS", "CH914x PTT-parancs GATT-nyugtára vár: "
                     + (transmit ? "TX" : "RX") + "; " + reason);
         }
@@ -8063,7 +8073,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         if (!hasRadioAdapter()) return;
         try {
-            final boolean transmit = (rts == rtsActiveLow);
+            final boolean transmit = isBleRadioActive() && blePttPending
+                    ? !pendingBleTransmit : (rts == rtsActiveLow);
             boolean synchronous = sendRadioPtt(transmit, transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége");
             markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége", transmit);
             if (synchronous) {
