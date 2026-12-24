@@ -187,14 +187,14 @@ public final class RemoteAccessServer {
                         : current.uploadCustomRogerWav(requestBody, fileName);
                 boolean success = result != null && result.startsWith("OK:");
                 respond(out, success ? 200 : 400, "application/json; charset=utf-8",
-                        "{\\"result\\":\\""+jsonEscape(result == null ? "Sikertelen WAV-feltöltés." : result)+"\\"}");
+                        "{\"result\":\""+jsonEscape(result == null ? "Sikertelen WAV-feltöltés." : result)+"\"}");
             } else if ("/api/roger/custom-wav".equals(path) && "DELETE".equalsIgnoreCase(method)) {
                 Bridge current = bridge;
                 String result = current == null ? "A Gateway kezelőfelülete átmenetileg nem érhető el."
                         : current.deleteCustomRogerWav();
                 boolean success = result != null && result.startsWith("OK:");
                 respond(out, success ? 200 : 400, "application/json; charset=utf-8",
-                        "{\\"result\\":\\""+jsonEscape(result == null ? "Sikertelen törlés." : result)+"\\"}");
+                        "{\"result\":\""+jsonEscape(result == null ? "Sikertelen törlés." : result)+"\"}");
             // No token or browser pairing: API is available to reachable LAN clients.
             } else if ("/api/settings".equals(path) && "GET".equalsIgnoreCase(method)) {
                 Bridge current = bridge;
@@ -240,8 +240,8 @@ public final class RemoteAccessServer {
         StringBuilder line = new StringBuilder();
         int value;
         while ((value = input.read()) != -1) {
-            if (value == '\\n') return line.toString();
-            if (value != '\\r') {
+            if (value == '\n') return line.toString();
+            if (value != '\r') {
                 if (line.length() >= 8192) throw new java.io.IOException("HTTP header line too long");
                 line.append((char) value);
             }
