@@ -7,13 +7,18 @@ if (!appVersionSource.isFile()) {
     throw new GradleException("AppVersion.java not found: ${appVersionSource}")
 }
 def appVersionText = appVersionSource.getText('UTF-8')
-def appVersionNameMatch = appVersionText =~ /VERSION_NAME\s*=\s*"([^"]+)"/
-def appVersionCodeMatch = appVersionText =~ /VERSION_CODE\s*=\s*(\d+)/
-if (!appVersionNameMatch.find() || !appVersionCodeMatch.find()) {
-    throw new GradleException("AppVersion.java does not contain valid VERSION_NAME and VERSION_CODE values.")
+def appVersionNameLine = appVersionText.readLines().find { it.contains('VERSION_NAME') }
+def appVersionCodeLine = appVersionText.readLines().find { it.contains('VERSION_CODE') }
+if (appVersionNameLine == null || appVersionCodeLine == null) {
+    throw new GradleException("AppVersion.java does not contain VERSION_NAME and VERSION_CODE values.")
 }
-def appVersionName = appVersionNameMatch.group(1)
-def appVersionCode = appVersionCodeMatch.group(1).toInteger()
+def appVersionNameParts = appVersionNameLine.split('"')
+def appVersionCodeParts = appVersionCodeLine.split('=')
+if (appVersionNameParts.length < 2 || appVersionCodeParts.length < 2) {
+    throw new GradleException("AppVersion.java version values have an invalid format.")
+}
+def appVersionName = appVersionNameParts[1].trim()
+def appVersionCode = appVersionCodeParts[1].replace(';', '').trim().toInteger()
 
 android {
     namespace 'com.videotourzala.zellogateway'
