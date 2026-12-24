@@ -862,7 +862,6 @@ public class MainActivity extends Activity {
                 logDiagnostic("BLE-UART-RX", "BLE soros adat érkezett: " + data.length + " byte.");
             }
             @Override public void onCtsChanged(boolean asserted) {
-                ctsLevel = asserted;
                 handler.post(() -> handleCtsSample(asserted));
             }
             @Override public void onError(String message) {
