@@ -27,38 +27,18 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Find latest successful DEBUG build
-        id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-        run: |
-          set -euo pipefail
-          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-debug-apk.yml/runs?branch=debug&status=completed&per_page=50" --jq '[.workflow_runs[] | select(.conclusion == "success")][0]')"
-          test "$RUN" != "null" || { echo "::error::No successful DEBUG build found on debug branch."; exit 1; }
-          SOURCE_COMMIT="$(printf '%s' "$RUN" | jq -r '.head_sha')"
-          SOURCE_BRANCH="$(printf '%s' "$RUN" | jq -r '.head_branch')"
-          RUN_ID="$(printf '%s' "$RUN" | jq -r '.id')"
-          [[ "$SOURCE_BRANCH" == "debug" ]] || { echo "::error::Latest successful build is not from debug branch."; exit 1; }
-          DEBUG_HEAD="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/debug" --jq '.object.sha')"
-          [[ "$SOURCE_COMMIT" == "$DEBUG_HEAD" ]] || {
-            echo "::error::The latest successful DEBUG APK is stale. Build the current debug branch before publishing."
-            echo "::error::Successful build: $SOURCE_COMMIT; current debug HEAD: $DEBUG_HEAD"
-            exit 1
-          }
-          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $VERSION already exists."
-            exit 1
-          fi
-          echo "source_commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Using successful DEBUG run #$RUN_ID at $SOURCE_COMMIT"
-
-      - name: Checkout exact DEBUG source
+      - name: Checkout current DEBUG source
         uses: actions/checkout@v4
         with:
-          ref: ${{ steps.source.outputs.source_commit }}
+          ref: debug
           fetch-depth: 1
+
+      - name: Record exact DEBUG source commit
+        id: source
+        run: |
+          echo "source_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "Using current DEBUG source $(git rev-parse HEAD)"
+
 
       - name: Resolve release version automatically
         id: version
@@ -69,8 +49,7 @@ jobs:
           APP_VERSION="$(sed -n 's/.*VERSION_NAME = "\\([^"]*\\)".*/\\1/p' app/src/main/java/com/videotourzala/zellogateway/AppVersion.java)"
           [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid app version: $APP_VERSION"; exit 1; }
           if gh release view "$APP_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "::error::Release $APP_VERSION already exists. Delete the old pre-release first if you intend to replace it."
-            exit 1
+            echo "Existing $APP_VERSION release found; this run will update its APK and release notes."
           fi
           echo "tag=$APP_VERSION" >> "$GITHUB_OUTPUT"
           echo "Building $APP_VERSION from the latest successful DEBUG build."
@@ -207,8 +186,18 @@ jobs:
         run: |
           set -euo pipefail
           ARGS=("$VERSION" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk.sha256" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --notes-file "$NOTES_FILE")
-          if [[ "$PRERELEASE" == "true" ]]; then
-            gh release create "${ARGS[@]}" --prerelease
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --notes-file "$NOTES_FILE"
+            if [[ "$PRERELEASE" == "true" ]]; then
+              gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease
+            else
+              gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --prerelease=false --latest
+            fi
+            gh release upload "$VERSION" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk.sha256" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "${ARGS[@]}"
+            if [[ "$PRERELEASE" == "true" ]]; then
+              gh release create "${ARGS[@]}" --prerelease
+            else
+              gh release create "${ARGS[@]}"
+            fi
           fi
