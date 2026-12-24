@@ -4389,6 +4389,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             + "\"networkTransport\":\"" + networkTransport + "\","
                             + "\"networkSignalLevel\":\"" + networkSignalLevel + "\","
                             + "\"networkSignalLabel\":\"" + remoteJsonEscape(networkSignalLabel) + "\",
+
                             + "\"usbUptime\":\"" + remoteJsonEscape(getUptimeText()) + "\","
                             + "\"batteryPercent\":" + battery + ","
                             + "\"batteryPlugged\":" + (batteryPlugged != 0) + ","
