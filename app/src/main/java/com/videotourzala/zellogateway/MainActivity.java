@@ -377,7 +377,7 @@ public class MainActivity extends Activity {
                     playbackPttActive = true;
                     handler.removeCallbacks(releaseVoxHoldTone);
                     startVoxHoldTone("Zello MESSAGE_STATE IN – előkulcsolás");
-                } else if (!isVoxHoldEnabled() && !zelloPttDown && port != null && playbackMonitoringEnabled && !playbackPttActive) {
+                } else if (!isVoxHoldEnabled() && !zelloPttDown && hasRadioAdapter() && playbackMonitoringEnabled && !playbackPttActive) {
                     handler.removeCallbacks(releasePlaybackRts);
                     playbackGeneration++;
                     scheduledReleaseGeneration = -1L;
@@ -395,7 +395,7 @@ public class MainActivity extends Activity {
                         handler.removeCallbacks(releaseVoxHoldTone);
                         handler.post(releaseVoxHoldTone);
                     }
-                } else if (rogerEnabled && port != null && !rogerTriggeredForPlayback) {
+                } else if (rogerEnabled && hasRadioAdapter() && !rogerTriggeredForPlayback) {
                     // Zello MESSAGE_IN end is authoritative: notification sounds and
                     // other Android playback callbacks must never trigger the Roger beep.
                     rogerTriggeredForPlayback = true;
@@ -845,6 +845,20 @@ public class MainActivity extends Activity {
             }
             @Override public void onConnected(String name) {
                 stopCtsPolling();
+                // If USB was already selected, release its RTS before transferring
+                // PTT ownership to the newly connected BLE adapter.
+                if (hasUsbRadioConnection()) {
+                    try {
+                        synchronized (portLock) {
+                            if (port != null && activeUartBackend != null)
+                                usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow);
+                        }
+                    } catch (Exception e) {
+                        logDiagnostic("USB-PTT-HIBA", "BLE-re váltáskor az USB RTS felengedése sikertelen: " + e.getMessage());
+                    }
+                }
+                try { sendRadioPtt(false, "BLE csatlakozás – induló vételi készenlét"); }
+                catch (Exception e) { logDiagnostic("BLE-RTS-HIBA", "A BLE adapter induló vételi állapota nem állítható be: " + e.getMessage()); }
                 ctsBaselineSet = false;
                 previousCts = null;
                 pendingCts = null;
@@ -1921,8 +1935,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             Toast.makeText(this, "Már folyamatban van egy kódtanítás.", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (port == null || activeUartBackend == null) {
-            Toast.makeText(this, "A rádiós betanításhoz csatlakoztatott USB–UART adapter szükséges.", Toast.LENGTH_LONG).show();
+        if (!hasRadioAdapter()) {
+            Toast.makeText(this, "A rádiós betanításhoz csatlakoztatott USB- vagy BLE-UART adapter szükséges.", Toast.LENGTH_LONG).show();
             return;
         }
         // A menüpont kiválasztása azonnal indítsa a tanulást; nincs külön megerősítő ablak.
@@ -4847,7 +4861,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             if (newRtsLow != rtsActiveLow) {
                 rtsActiveLow = newRtsLow;
                 gatewayPrefs.edit().putBoolean("rts_active_low", rtsActiveLow).apply();
-                if (port != null) setRtsFromPlayback(playbackPttActive, "RTS polaritás azonnal alkalmazva");
+                if (hasRadioAdapter()) setRtsFromPlayback(playbackPttActive, "RTS polaritás azonnal alkalmazva");
                 updateSettingsSummary();
                 appendAudioLog("RTS polaritás mentve: " + (rtsActiveLow ? "L – LOW" : "H – HIGH"));
             }
@@ -6561,18 +6575,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     private void handleFtdiDetached() {
         stopFtdiUptime();
         usbDisconnectCount++;
-        lastUsbEvent = activeAdapterName + " leválasztva";
+        boolean bleRemainsActive = isBleRadioActive();
+        String detachedName = activeUsbDevice != null
+                ? adapterNameFor(activeUsbDevice) : "USB-UART";
+        lastUsbEvent = detachedName + " leválasztva";
         logDiagnostic("USB", lastUsbEvent);
         usbPermissionPending = false;
         stopCtsPolling();
-        receiveDetected = false;
-        // USB is already physically detached: release the Zello-side PTT and
-        // cancel all logical TX state. RTS cannot be driven once the adapter is gone.
-        releaseZelloPttIfNeeded();
-        handler.removeCallbacks(releasePlaybackRts);
-        playbackMonitoringEnabled = true;
-        playbackPttActive = false;
-        activePlaybackConfigurations = 0;
         synchronized (portLock) {
             try { if (port != null) port.close(); } catch (Exception ignored) {}
             port = null;
@@ -6581,13 +6590,27 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             try { if (usbConnection != null) usbConnection.close(); } catch (Exception ignored) {}
             usbConnection = null;
         }
-        rts = true;
+
+        // A USB detach must not cancel an active BLE radio session or its PTT state.
+        if (bleRemainsActive) {
+            updateAdapterBadge(activeAdapterName, true);
+            setStatus("BLE-UART csatlakoztatva");
+            updateButtons();
+            logDiagnostic("BLE-UART", "A USB-adapter levált, de az aktív BLE-UART kapcsolat változatlanul működik.");
+            return;
+        }
+
+        receiveDetected = false;
+        releaseZelloPttIfNeeded();
+        handler.removeCallbacks(releasePlaybackRts);
+        playbackMonitoringEnabled = true;
+        playbackPttActive = false;
+        activePlaybackConfigurations = 0;
+        rts = rtsActiveLow;
         enableButtons(false);
         updateButtons();
         setStatus(tr("NINCS KAPCSOLAT"));
         logDiagnostic("USB", "USB-UART adapter leválasztva – automatikus újracsatlakozásra várakozás.");
-        // Keep the Zello VOX foreground notification alive independently
-        // from the USB adapter; otherwise stop the USB-only service.
         if (isVoxHoldEnabled() && !papagajModeActive) {
             setZelloVoxForegroundService(true);
         } else {
@@ -7721,7 +7744,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 if (hostPingActive) {
                     handler.removeCallbacks(hostPingRelease);
                     hostPingActive = false;
-                    try { if (port != null) { synchronized (portLock) { usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow); } rts = rtsActiveLow; } } catch (Exception ignored) { }
+                    try { if (hasRadioAdapter()) sendRadioPtt(false, "Host Ping leállítása Station ID bekapcsolásakor"); } catch (Exception ignored) { }
                 }
                 logDiagnostic("STATION-ID", "Óránkénti állomásazonosító BE; életjel-ping kikapcsolva.");
             } else {
@@ -7816,6 +7839,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private void openDriver(UsbSerialDriver driver) {
+        if (isBleRadioActive()) {
+            logDiagnostic("USB-FELISMERÉS", "USB-UART eszköz felismerve, de a BLE-UART az aktív rádióadapter; USB megnyitása későbbre halasztva.");
+            return;
+        }
         try {
             stopCtsPolling();
             synchronized (portLock) {
