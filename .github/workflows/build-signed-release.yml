@@ -9,7 +9,7 @@ on:
     types: [published]
   # Recovery scan for missed/delayed release events; includes Pre-releases.
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       release_tag:
