@@ -3,10 +3,6 @@ name: DEBUG build kiadása – aláírt APK és előzetes verzió
 on:
   workflow_dispatch:
     inputs:
-      debug_run_id:
-        description: "A kiadásra jóváhagyott, sikeres DEBUG futás azonosítója"
-        required: true
-        type: string
       version:
         description: "Kiadás verziószáma, például 1.11.7"
         required: true
@@ -16,18 +12,17 @@ on:
         required: true
         type: boolean
         default: true
-      source_tag:
-        description: "A DEBUG build által használt Android-forrás archívum címkéje"
-        required: true
-        type: string
-        default: "1.11.4"
 
 permissions:
   contents: write
   actions: read
 
+concurrency:
+  group: publish-latest-debug-release
+  cancel-in-progress: false
+
 jobs:
-  promote:
+  publish:
     runs-on: ubuntu-latest
     env:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -35,153 +30,57 @@ jobs:
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
-      - name: Verify the approved DEBUG build
+      - name: Find latest successful DEBUG build
+        id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          DEBUG_RUN_ID: ${{ inputs.debug_run_id }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          [[ "$DEBUG_RUN_ID" =~ ^[0-9]+$ ]] || { echo "Invalid DEBUG run ID"; exit 1; }
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must be MAJOR.MINOR.PATCH"; exit 1; }
-          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID")"
-          printf '%s' "$RUN" | jq -e --arg repo "$GITHUB_REPOSITORY" \
-            '.status == "completed" and .conclusion == "success" and .head_repository.full_name == $repo and .name == "Orfeusz Gateway DEBUG APK"' >/dev/null
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must be MAJOR.MINOR.PATCH"; exit 1; }
+          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build-debug-apk.yml/runs?branch=debug&status=completed&per_page=50" --jq '[.workflow_runs[] | select(.conclusion == "success")][0]')"
+          test "$RUN" != "null" || { echo "::error::No successful DEBUG build found on debug branch."; exit 1; }
           SOURCE_COMMIT="$(printf '%s' "$RUN" | jq -r '.head_sha')"
           SOURCE_BRANCH="$(printf '%s' "$RUN" | jq -r '.head_branch')"
-          ARTIFACTS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$DEBUG_RUN_ID/artifacts")"
-          ARTIFACT="$(printf '%s' "$ARTIFACTS" | jq -cer --arg commit "$SOURCE_COMMIT" '[.artifacts[] | select(.name == ("Orfeusz-Gateway-debug-" + $commit) and .expired == false)] | if length == 1 then .[0] else error("Expected exactly one unexpired DEBUG APK artifact") end')"
-          ARTIFACT_DIGEST="$(printf '%s' "$ARTIFACT" | jq -r '.digest')"
-          [[ "$ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "Invalid artifact digest"; exit 1; }
-          echo "SOURCE_COMMIT=$SOURCE_COMMIT" >> "$GITHUB_ENV"
-          echo "SOURCE_BRANCH=$SOURCE_BRANCH" >> "$GITHUB_ENV"
-          echo "DEBUG_ARTIFACT_DIGEST=$ARTIFACT_DIGEST" >> "$GITHUB_ENV"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          echo "TAG=$VERSION" >> "$GITHUB_ENV"
-          echo "Approved DEBUG run #$DEBUG_RUN_ID, commit $SOURCE_COMMIT"
+          RUN_ID="$(printf '%s' "$RUN" | jq -r '.id')"
+          [[ "$SOURCE_BRANCH" == "debug" ]] || { echo "::error::Latest successful build is not from debug branch."; exit 1; }
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $VERSION already exists."
+            exit 1
+          fi
+          echo "source_commit=$SOURCE_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Using successful DEBUG run #$RUN_ID at $SOURCE_COMMIT"
 
-      - name: Checkout exact approved workflow commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git init
-          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
-          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $AUTH" fetch --no-tags origin "$SOURCE_COMMIT"
-          git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$SOURCE_COMMIT"
+      - name: Checkout exact DEBUG source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.source.outputs.source_commit }}
+          fetch-depth: 1
 
-      - name: Recreate the approved DEBUG source tree
-        env:
-          SOURCE_TAG: ${{ inputs.source_tag }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          curl -fL "https://github.com/$GITHUB_REPOSITORY/releases/download/$SOURCE_TAG/Orfeusz.Gateway_Source_v$SOURCE_TAG.zip" -o source.zip
-          unzip -q source.zip -d source
-          PROJECT_DIR="$(find source -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          test -n "$PROJECT_DIR"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          git -C "$PROJECT_DIR" apply --recount "$GITHUB_WORKSPACE/.github/patches/tts-diagnostics-1.11.4.patch"
-          git -C "$PROJECT_DIR" apply --recount "$GITHUB_WORKSPACE/.github/patches/roger-fix-1.11.4.patch"
-          # Match the DEBUG build's source preparation order exactly:
-          # scheduled-standby core first, then local UI, then Roger/remote controls.
-          cat "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a1.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a2.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a3.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01a4.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01b.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part01c.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part02.b64" "$GITHUB_WORKSPACE/.github/scripts/apply_remote_schedule.part03.b64" | base64 -d | gzip -dc > "$RUNNER_TEMP/apply_remote_schedule.py"
-          python3 "$RUNNER_TEMP/apply_remote_schedule.py" "$PROJECT_DIR"
-          python3 - "$PROJECT_DIR/app/src/main/java/com/videotourzala/zellogateway/MainActivity.java" <<'PY'
-          from pathlib import Path
-          import sys
-          path = Path(sys.argv[1])
-          source = path.read_text(encoding="utf-8")
-          source = source.replace(
-              "    private void maybeRunHostPing() {\n        if (scheduledStandbyActive) return;\n",
-              "    private void maybeRunHostPing() {\n",
-              1
-          )
-          source = source.replace(
-              "        if (hourlyAnnouncementEnabled || weatherAnnouncementEnabled || gatewayShuttingDown",
-              "        if ((!scheduledStandbyActive && (hourlyAnnouncementEnabled || weatherAnnouncementEnabled)) || gatewayShuttingDown",
-              1
-          )
-          path.write_text(source, encoding="utf-8")
-          PY
-          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_local_schedule_ui.py" "$PROJECT_DIR"
-          python3 "$GITHUB_WORKSPACE/.github/scripts/apply_radio_to_zello_confirm.py" "$PROJECT_DIR"
-          python3 - "$PROJECT_DIR" <<'PY'
-          from pathlib import Path
-          import sys
-          root = Path(sys.argv[1])
-          main = (root / "app/src/main/java/com/videotourzala/zellogateway/MainActivity.java").read_text(encoding="utf-8")
-          remote = (root / "app/src/main/java/com/videotourzala/zellogateway/RemoteAccessServer.java").read_text(encoding="utf-8")
-          required_main = [
-              "scheduledStandbyActive",
-              "PREF_GATEWAY_SCHEDULE_ENABLED",
-              "PREF_GATEWAY_SCHEDULE_START",
-              "PREF_GATEWAY_SCHEDULE_END",
-              "showGatewayScheduleDialog()",
-              "playRadioToZelloConfirmation()",
-          ]
-          required_remote = [
-              "remoteScheduleEnabled",
-              "remoteScheduleStart",
-              "remoteScheduleEnd",
-              "gatewayScheduleEnabled",
-          ]
-          missing = [f"MainActivity.java: {x}" for x in required_main if x not in main]
-          missing += [f"RemoteAccessServer.java: {x}" for x in required_remote if x not in remote]
-          if missing:
-              raise SystemExit("Prepared release source is incomplete: " + ", ".join(missing))
-          print("Prepared release source passed schedule, local UI, and remote-control checks.")
-          PY
-          # Keep the app's visible header and Android package metadata in sync
-          # with the release version selected in this workflow.
-          python3 - "$PROJECT_DIR" "$VERSION" <<'PY'
-          from pathlib import Path
-          import re, sys
-          root = Path(sys.argv[1])
-          version = sys.argv[2]
-          app_version = root / "app/src/main/java/com/videotourzala/zellogateway/AppVersion.java"
-          gradle_file = root / "app/build.gradle"
-          av = app_version.read_text(encoding="utf-8")
-          gradle = gradle_file.read_text(encoding="utf-8")
-          av, n1 = re.subn(r'(VERSION_NAME\s*=\s*")[^"]+(")', rf'\g<1>{version}\2', av, count=1)
-          av, n2 = re.subn(r'(VERSION_CODE\s*=\s*)\d+', lambda m: m.group(1) + str(int(m.group(0).split("=")[1].strip()) + 1), av, count=1)
-          gradle, n3 = re.subn(r"(versionName\s+')[^']+(')", rf'\g<1>{version}\2', gradle, count=1)
-          gradle, n4 = re.subn(r'(versionCode\s+)\d+', lambda m: m.group(1) + str(int(m.group(0).split()[1]) + 1), gradle, count=1)
-          if (n1, n2, n3, n4) != (1, 1, 1, 1):
-              raise SystemExit(f"Version update mismatch: AppVersion name/code={n1}/{n2}, Gradle name/code={n3}/{n4}")
-          app_version.write_text(av, encoding="utf-8")
-          gradle_file.write_text(gradle, encoding="utf-8")
-          print(f"Release version synchronized: {version}")
-          PY
-
-      - name: Set up Java and Android SDK
-        uses: actions/setup-java@v4
+      - name: Set up Java 17 and Android SDK
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Configure Android SDK
+      - name: Accept Android SDK licenses and install build tools
+        shell: bash
         run: |
           set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          test -d "$SDK_ROOT/cmdline-tools/latest/bin"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          # sdkmanager may close stdin after accepting all licenses; ignore only
-          # the resulting SIGPIPE from yes, while preserving sdkmanager's exit code.
-          set +o pipefail
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null
-          set -o pipefail
-          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' -print 2>/dev/null | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
+          cache-read-only: false
 
       - name: Restore official Android signing key
         env:
@@ -197,63 +96,104 @@ jobs:
           test -s "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Configure release APK signing
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          set -euo pipefail
-          python3 - app/build.gradle <<'PY'
-          from pathlib import Path
-          import sys
-          path = Path(sys.argv[1])
-          source = path.read_text(encoding="utf-8")
-          if "signingConfigs {" in source and "signingConfig signingConfigs.release" in source:
-              raise SystemExit("Release signing is already configured; refusing to duplicate it.")
-          marker = "android {"
-          if source.count(marker) != 1:
-              raise SystemExit("Expected exactly one android block in app/build.gradle.")
-          signing = """android {
-              signingConfigs {
-                  release {
-                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
-                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
-                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-                  }
-              }
-              buildTypes {
-                  release {
-                      signingConfig signingConfigs.release
-                  }
-              }
-          """
-          source = source.replace(marker, signing, 1)
-          path.write_text(source, encoding="utf-8")
-          PY
-
-      - name: Build signed release APK from approved source
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Build Release APK
         run: |
           set -euo pipefail
           chmod +x ./gradlew
           ./gradlew --no-daemon clean assembleRelease
           SOURCE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)"
           test -n "$SOURCE_APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$SOURCE_APK"
-          APK="Orfeusz.Gateway_v$VERSION.apk"
-          cp "$SOURCE_APK" "$GITHUB_WORKSPACE/$APK"
-          echo "APK=$APK" >> "$GITHUB_ENV"
-          sha256sum "$GITHUB_WORKSPACE/$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -v 4 "$SOURCE_APK" "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$ANDROID_KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" \
+            "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk"
+          sha256sum "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk" > "$RUNNER_TEMP/Orfeusz.Gateway_v${{ inputs.version }}.apk.sha256"
 
-      - name: Publish GitHub release
+      - name: Prepare complete four-language release notes
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
+        run: |
+          set -euo pipefail
+          PREVIOUS_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '[.[] | select(.draft == false) | .tag_name] | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))) | sort_by(split(".") | map(tonumber)) | .[-1] // empty')"
+          if [[ -z "$PREVIOUS_TAG" ]]; then
+            echo "::error::Could not determine previous published release tag."
+            exit 1
+          fi
+          echo "Changes included since $PREVIOUS_TAG through $SOURCE_COMMIT"
+          git fetch --no-tags origin "refs/tags/$PREVIOUS_TAG:refs/tags/$PREVIOUS_TAG"
+          cat > "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt" <<'NOTES'
+          MAGYAR
+          **Újdonságok és fejlesztések**
+          - CH914x BLE-UART támogatás: eszközkeresés, csatlakozás, RTS-adásvezérlés és CTS-visszajelzés.
+          - Egységes BLE/USB adaptervezérlés; a meglévő USB-UART működés megőrzése és az adapterváltások kezelése.
+          - BLE-kapcsolat és jelerősség követése, megbízhatóbb GATT-kommunikáció és PTT-állapot-helyreállítás.
+          - A távoli kezelőfelületen BLE-vezérlés, BLE-eszköz jelszint és a kapuállomás aktív hálózatának (Wi-Fi/mobil) erősségjelzése.
+          - VOX beállítási és tesztelési útmutató, headset-állapot felismerése, valamint pontosabb PTT/CTS/RTS időzítési diagnosztika.
+          - Papagáj mód hangfeldolgozásának fejlesztése: AGC, look-ahead limiter, zajcsökkentés és beszéd/digitális rádió hangprofilok.
+          - Bluetooth- és helymeghatározási engedélyek, első indítási engedélyezési folyamat és tájékoztatók javítása.
+          - Távoli felület, hálózati állapot és BLE-funkciók fordításainak bővítése.
+          - Stabilitási javítások a PTT-állapotok, BLE-kapcsolat, újracsatlakozás és Activity-életciklus kezelésében.
+          
+          ANGOL
+          **New features and improvements**
+          - CH914x BLE-UART support: device discovery, connection, RTS transmit control and CTS feedback.
+          - Unified BLE/USB adapter control while preserving the existing USB-UART implementation and handling adapter switching.
+          - BLE connection and signal monitoring, more reliable GATT communication and PTT state recovery.
+          - Remote interface improvements: BLE controls, BLE device signal level and the gateway's active Wi-Fi/mobile network signal quality.
+          - Improved VOX setup and test guidance, headset-state detection, and more precise PTT/CTS/RTS timing diagnostics.
+          - Papagaj audio processing improvements: AGC, look-ahead limiter, noise reduction, and speech/digital-radio audio profiles.
+          - Improved Bluetooth and location permissions, first-launch permission onboarding and guidance.
+          - Expanded translations for remote interface, network status and BLE features.
+          - Stability improvements for PTT state, BLE connectivity, reconnection and Activity lifecycle handling.
+          
+          DEUTSCH
+          **Neue Funktionen und Verbesserungen**
+          - CH914x-BLE-UART-Unterstützung: Gerätesuche, Verbindung, RTS-Sendesteuerung und CTS-Rückmeldung.
+          - Einheitliche BLE-/USB-Adaptersteuerung bei unveränderter bestehender USB-UART-Implementierung und verbesserter Adapterumschaltung.
+          - Überwachung der BLE-Verbindung und Signalstärke, zuverlässigere GATT-Kommunikation und Wiederherstellung des PTT-Status.
+          - Verbesserte Remote-Oberfläche mit BLE-Steuerung, BLE-Signalstärke und Anzeige der aktiven WLAN-/Mobilfunk-Signalqualität des Gateways.
+          - Verbesserte VOX-Einrichtung und Testhinweise, Headset-Erkennung sowie genauere PTT-/CTS-/RTS-Zeitdiagnose.
+          - Verbesserte Audioverarbeitung im Papagaj-Modus: AGC, Look-ahead-Limiter, Rauschunterdrückung und Audioprofile für Sprache und Digitalfunk.
+          - Verbesserte Bluetooth- und Standortberechtigungen sowie Berechtigungsdialoge beim ersten Start.
+          - Erweiterte Übersetzungen für Remote-Oberfläche, Netzwerkstatus und BLE-Funktionen.
+          - Stabilitätsverbesserungen bei PTT-Status, BLE-Verbindung, Wiederverbindung und Activity-Lifecycle.
+          
+          РУССКИЙ
+          **Новые функции и улучшения**
+          - Поддержка BLE-UART CH914x: поиск устройств, подключение, управление передачей через RTS и получение состояния CTS.
+          - Единое управление BLE/USB-адаптерами с сохранением существующей реализации USB-UART и корректным переключением адаптеров.
+          - Контроль BLE-подключения и уровня сигнала, более надёжная работа GATT и восстановление состояния PTT.
+          - Улучшенный удалённый интерфейс: управление BLE, уровень сигнала BLE-устройства и качество активного Wi-Fi/мобильного сигнала шлюза.
+          - Улучшены настройка и проверка VOX, обнаружение гарнитуры и диагностика времени переключения PTT/CTS/RTS.
+          - Улучшена обработка звука в режиме «Папагай»: AGC, упреждающий лимитер, шумоподавление и профили для речи/цифрового радио.
+          - Улучшены разрешения Bluetooth и геолокации, а также запрос разрешений при первом запуске.
+          - Расширены переводы удалённого интерфейса, сетевого состояния и функций BLE.
+          - Повышена стабильность PTT, BLE-соединения, повторного подключения и обработки жизненного цикла Activity.
+          NOTES
+          python scripts/format_release_notes.py "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
+          test -s "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
+          echo "notes_file=$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt" >> "$GITHUB_OUTPUT"
+
+      - name: Publish signed pre-release or release
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ inputs.prerelease }}
+          VERSION: ${{ inputs.version }}
+          SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
+          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
         run: |
           set -euo pipefail
+          ARGS=("$VERSION" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk" "$RUNNER_TEMP/Orfeusz.Gateway_v$VERSION.apk.sha256" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --notes-file "$NOTES_FILE")
           if [[ "$PRERELEASE" == "true" ]]; then
-            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" --prerelease \
-              --notes "Built from the exact workflow commit of the approved DEBUG build.\n\nDEBUG run: #${{ inputs.debug_run_id }}\nSource branch: $SOURCE_BRANCH\nSource commit: $SOURCE_COMMIT\nDEBUG artifact SHA-256: $DEBUG_ARTIFACT_DIGEST"
+            gh release create "${ARGS[@]}" --prerelease
           else
-            gh release create "$TAG" "$APK" --target "$SOURCE_COMMIT" --title "Orfeusz Gateway $VERSION" \
-              --notes "Built from the exact workflow commit of the approved DEBUG build.\n\nDEBUG run: #${{ inputs.debug_run_id }}\nSource branch: $SOURCE_BRANCH\nSource commit: $SOURCE_COMMIT\nDEBUG artifact SHA-256: $DEBUG_ARTIFACT_DIGEST"
+            gh release create "${ARGS[@]}"
           fi
