@@ -229,7 +229,7 @@ public final class Ch9143BleUartEngine {
     }
 
     private void writeNext() {
-        if (writeBusy || writeQueue.isEmpty() || gatt == null || writeCharacteristic == null) return;
+        if (writeBusy || writeQueue.isEmpty() || gatt == null) return;
         byte[] next = writeQueue.remove(0);
         boolean config = configWriteQueue.remove(0);
         BluetoothGattCharacteristic target = config ? configCharacteristic : writeCharacteristic;
