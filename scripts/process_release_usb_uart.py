@@ -47,8 +47,9 @@ def main():
         "Accept": "application/vnd.github+json",
     }
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    if not token:
+        raise SystemExit("A GitHub token is required for release lookup; pass secrets.GITHUB_TOKEN to this workflow step.")
+    headers["Authorization"] = f"Bearer {token}"
 
     release = None
     apk_assets = []
