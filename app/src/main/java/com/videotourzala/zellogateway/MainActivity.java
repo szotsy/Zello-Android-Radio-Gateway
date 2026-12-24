@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
     private static final int VID_SILABS = 0x10C4;
     private static final int PID_CP2102 = 0xEA60;
     private volatile String activeAdapterName = "FTDI FT232R";
+    private volatile String lastRemoteNetworkSignalLog = "";
     private boolean settingsDialogRebuildPending = false;
     private TextView radioAudioDisplay;
     private TextView adapterBadge;
@@ -4334,6 +4335,39 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             || batteryStatus == android.os.BatteryManager.BATTERY_STATUS_FULL;
                     boolean usb = port != null && usbConnection != null;
                     String deviceName = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL;
+                    String networkTransport = "NINCS HÁLÓZAT";
+                    String networkSignalLevel = "unknown";
+                    String networkSignalLabel = "Nem elérhető";
+                    try {
+                        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+                        android.net.Network an = cm == null ? null : cm.getActiveNetwork();
+                        android.net.NetworkCapabilities caps = an == null || cm == null ? null : cm.getNetworkCapabilities(an);
+                        if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)) {
+                            networkTransport = "WIFI";
+                            android.net.wifi.WifiManager wm = (android.net.wifi.WifiManager)getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+                            int rssi = wm == null ? -127 : wm.getConnectionInfo().getRssi();
+                            int level = android.net.wifi.WifiManager.calculateSignalLevel(rssi, 5);
+                            networkSignalLevel = level >= 3 ? "strong" : (level >= 2 ? "medium" : "weak");
+                            networkSignalLabel = level >= 3 ? "Erős" : (level >= 2 ? "Közepes" : "Gyenge");
+                        } else if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR)) {
+                            networkTransport = "MOBIL";
+                            int dbm = Build.VERSION.SDK_INT >= 29 ? caps.getSignalStrength() : -1;
+                            if (dbm > -90) { networkSignalLevel = "strong"; networkSignalLabel = "Erős"; }
+                            else if (dbm > -110) { networkSignalLevel = "medium"; networkSignalLabel = "Közepes"; }
+                            else if (dbm > -200) { networkSignalLevel = "weak"; networkSignalLabel = "Gyenge"; }
+                        } else if (caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                            networkTransport = "ETHERNET"; networkSignalLevel = "wired"; networkSignalLabel = "Vezetékes";
+                        }
+                    } catch (Exception ignored) { }
+                    String networkLogState = networkTransport + ":" + networkSignalLevel;
+                    if (!networkLogState.equals(lastRemoteNetworkSignalLog)) {
+                        lastRemoteNetworkSignalLog = networkLogState;
+                        logDiagnostic("HÁLÓZAT", "Aktív kapuállomás-hálózat: " + networkTransport + "; jelerősség: " + networkSignalLabel + ".");
+                    }
+                    boolean bleConnected = bleUartEngine != null && bleUartEngine.isConnected();
+                    int bleRssi = bleConnected ? bleUartEngine.getLatestRssi() : -127;
+                    String bleSignalLevel = bleRssi == -127 ? "unknown" : (bleRssi >= -65 ? "strong" : (bleRssi >= -85 ? "medium" : "weak"));
+                    String bleSignalLabel = "strong".equals(bleSignalLevel) ? "Erős" : ("medium".equals(bleSignalLevel) ? "Közepes" : ("weak".equals(bleSignalLevel) ? "Gyenge" : "Nem elérhető"));
                     String json = "{"
                             + "\"appVersion\":\"" + AppVersion.VERSION_NAME + "\","
                             + "\"uiLanguage\":\"" + remoteJsonEscape(getLanguage()) + "\","
@@ -4346,6 +4380,15 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             + "\"gatewayScheduledStandby\":" + scheduledStandbyActive + ","
                             + "\"gatewayScheduleEnabled\":" + gatewayPrefs.getBoolean(PREF_GATEWAY_SCHEDULE_ENABLED, false) + ","
                             + "\"usbConnected\":" + usb + ","
+                            + "\"bleConnected\":" + bleConnected + ","
+                            + "\"bleAdapterName\":\"" + remoteJsonEscape(bleConnected ? activeAdapterName : "") + "\","
+                            + "\"bleCts\":" + (bleConnected && bleUartEngine.isCtsAsserted()) + ","
+                            + "\"bleRssi\":" + (bleConnected && bleRssi != -127 ? bleRssi : "null") + ","
+                            + "\"bleSignalLevel\":\"" + bleSignalLevel + "\","
+                            + "\"bleSignalLabel\":\"" + bleSignalLabel + "\","
+                            + "\"networkTransport\":\"" + networkTransport + "\","
+                            + "\"networkSignalLevel\":\"" + networkSignalLevel + "\","
+                            + "\"networkSignalLabel\":\"" + remoteJsonEscape(networkSignalLabel) + "\",
                             + "\"usbUptime\":\"" + remoteJsonEscape(getUptimeText()) + "\","
                             + "\"batteryPercent\":" + battery + ","
                             + "\"batteryPlugged\":" + (batteryPlugged != 0) + ","
@@ -4420,6 +4463,16 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         handler.post(() -> restartUsbFromRemote());
                         logDiagnostic("REMOTE", "Távoli USB Engine újraindítási parancs érkezett.");
                         return "USB Engine újraindítás elindítva.";
+                    }
+                    if ("ble_restart".equals(command)) {
+                        handler.post(() -> {
+                            if (bleUartEngine != null && bleUartEngine.isConnected()) {
+                                logDiagnostic("REMOTE", "Távoli BLE-UART újraindítási parancs érkezett.");
+                                bleUartEngine.restartConnection();
+                            }
+                        });
+                        return bleUartEngine != null && bleUartEngine.isConnected()
+                                ? "BLE-UART újracsatlakozás elindítva." : "Nincs aktív BLE-UART kapcsolat.";
                     }
                     if ("gateway_refresh".equals(command)) {
                         logDiagnostic("REMOTE", "Távoli állapotfrissítési kérés.");
