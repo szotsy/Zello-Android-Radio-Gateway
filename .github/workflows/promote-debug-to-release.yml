@@ -215,8 +215,8 @@ jobs:
 
           path = Path("app/src/main/java/com/videotourzala/zellogateway/AppVersion.java")
           source = path.read_text(encoding="utf-8")
-          version_match = re.search(r'(VERSION_NAME\\s*=\\s*")([0-9]+)\\.([0-9]+)\\.([0-9]+)(")', source)
-          code_match = re.search(r'(VERSION_CODE\\s*=\\s*)([0-9]+)(\\s*;)', source)
+          version_match = re.search(r'(VERSION_NAME\s*=\s*")([0-9]+)\.([0-9]+)\.([0-9]+)(")', source)
+          code_match = re.search(r'(VERSION_CODE\s*=\s*)([0-9]+)(\s*;)', source)
           if not version_match or not code_match:
               raise SystemExit("Could not parse AppVersion.java version values.")
           current = ".".join(version_match.group(i) for i in (2, 3, 4))
@@ -226,7 +226,7 @@ jobs:
           next_version = f"{major}.{minor}.{patch + 1}"
           next_code = int(code_match.group(2)) + 1
           source = source[:version_match.start()] + version_match.group(1) + next_version + version_match.group(5) + source[version_match.end():]
-          code_match = re.search(r'(VERSION_CODE\\s*=\\s*)([0-9]+)(\\s*;)', source)
+          code_match = re.search(r'(VERSION_CODE\s*=\s*)([0-9]+)(\s*;)', source)
           source = source[:code_match.start()] + code_match.group(1) + str(next_code) + code_match.group(3) + source[code_match.end():]
           path.write_text(source, encoding="utf-8")
           print(f"Next development version: {next_version} ({next_code})")
