@@ -1,4 +1,4 @@
-name: Import prepared Android source
+name: Előkészített Android-forrás importálása
 
 on:
   workflow_dispatch:
