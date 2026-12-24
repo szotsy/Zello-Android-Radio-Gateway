@@ -2,6 +2,19 @@ plugins {
     id 'com.android.application'
 }
 
+def appVersionSource = file('src/main/java/com/videotourzala/zellogateway/AppVersion.java')
+if (!appVersionSource.isFile()) {
+    throw new GradleException("AppVersion.java not found: ${appVersionSource}")
+}
+def appVersionText = appVersionSource.getText('UTF-8')
+def appVersionNameMatch = appVersionText =~ /VERSION_NAME\\s*=\\s*"([^"]+)"/
+def appVersionCodeMatch = appVersionText =~ /VERSION_CODE\\s*=\\s*(\\d+)/
+if (!appVersionNameMatch.find() || !appVersionCodeMatch.find()) {
+    throw new GradleException("AppVersion.java does not contain valid VERSION_NAME and VERSION_CODE values.")
+}
+def appVersionName = appVersionNameMatch.group(1)
+def appVersionCode = appVersionCodeMatch.group(1).toInteger()
+
 android {
     namespace 'com.videotourzala.zellogateway'
     compileSdk 35
@@ -20,8 +33,8 @@ android {
         applicationId 'com.videotourzala.zellogateway'
         minSdk 23
         targetSdk 35
-        versionCode 145
-        versionName '1.11.8'
+        versionCode appVersionCode
+        versionName appVersionName
     }
 
     applicationVariants.all { variant ->
