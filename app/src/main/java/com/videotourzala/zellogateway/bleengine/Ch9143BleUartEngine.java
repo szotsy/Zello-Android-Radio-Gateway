@@ -98,7 +98,7 @@ public final class Ch9143BleUartEngine {
         if (failed.rtsTransmit != null) notifyRtsWriteFailed(failed.rtsTransmit);
         notifyDisconnected("BLE GATT-írási időtúllépés; újracsatlakozás szükséges.");
     };
-    private final Runnable disconnectTimeout = () => {
+    private final Runnable disconnectTimeout = () -> {
         BluetoothGatt current = gatt;
         if (current != null && disconnectPending) {
             closeGatt();
