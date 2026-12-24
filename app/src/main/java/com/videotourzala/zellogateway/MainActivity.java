@@ -4337,7 +4337,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     String deviceName = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL;
                     String networkTransport = "NINCS HÁLÓZAT";
                     String networkSignalLevel = "unknown";
-                            + "\"networkSignalLabel\":\"" + remoteJsonEscape(networkSignalLabel) + "\",
+                    String networkSignalLabel = "Nem elérhető";
                     try {
                         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)getApplicationContext().getSystemService(Context.CONNECTIVITY_SERVICE);
                         android.net.Network an = cm == null ? null : cm.getActiveNetwork();
