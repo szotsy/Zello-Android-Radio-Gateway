@@ -1366,6 +1366,7 @@ public class MainActivity extends Activity {
         dict.put("03 – Felfutó", new String[]{"03 – Ascending", "03 – Ansteigend", "03 – Нарастающий"});
         dict.put("04 – Lefutó", new String[]{"04 – Descending", "04 – Absteigend", "04 – Спадающий"});
         dict.put("05 – Digitális", new String[]{"05 – Digital", "05 – Digital", "05 – Цифровой"});
+        dict.put("06 – Saját WAV", new String[]{"06 – Custom WAV", "06 – Eigene WAV", "06 – Собственный WAV"});
         dict.put("Zello indítása", new String[]{"Launch Zello", "Zello starten", "Запустить Zello"});
         dict.put("További tartalom lefelé", new String[]{"More content below", "Weitere Inhalte unten", "Ниже есть дополнительное содержимое"});
         dict.put("Zello nincs telepítve", new String[]{"Zello is not installed", "Zello ist nicht installiert", "Zello не установлено"});
@@ -4092,7 +4093,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private String getRogerToneDisplayName(int tone) {
         int safeTone = Math.max(0, Math.min(ROGER_TONE_NAMES.length - 1, tone));
-        String label = ROGER_TONE_NAMES[safeTone];
+        String label = tr(ROGER_TONE_NAMES[safeTone]);
         if (safeTone == 5 && new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).isFile())
             return label + " (" + getCustomRogerWavName() + ")";
         return label;
@@ -6375,7 +6376,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         RadioButton[] radios = new RadioButton[ROGER_TONE_NAMES.length];
         for (int i = 0; i < radios.length; i++) {
             radios[i] = new RadioButton(this);
-            radios[i].setText(tr(getRogerToneDisplayName(i)));
+            radios[i].setText(getRogerToneDisplayName(i));
             radios[i].setTextColor(Color.WHITE);
             radios[i].setId(2000 + i);
             radios[i].setButtonTintList(ColorStateList.valueOf(Color.rgb(255, 130, 35)));
@@ -6486,7 +6487,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     .putInt("roger_tone", selectedRogerTone)
                     .putInt("radio_to_zello_confirm_tone", radioToZelloConfirmTone).apply();
             radios[5].setChecked(false);
-            if (selectedRogerTone == 1) radios[1].setChecked(true);
+            radios[selectedRogerTone].setChecked(true);
             customInfo.setText(tr("Saját hanghoz válaszd a Saját WAV lehetőséget, majd importálj egy fájlt."));
             updateRogerBadge();
             Toast.makeText(this, tr("Saját Roger hang törölve."), Toast.LENGTH_SHORT).show();
