@@ -381,6 +381,24 @@ This list includes devices that have actually been tested. Compatibility with ot
 
 <details>
 
+<details>
+
+<summary><strong>1.11.7 – Release notes</strong></summary>
+
+- WCH CH914x Bluetooth BLE–UART support: device discovery, connection, RTS transmit control and CTS feedback.
+- Unified BLE/USB adapter handling while preserving existing USB-UART operation and supporting adapter switching.
+- BLE connection and signal monitoring, more reliable GATT communication and PTT state recovery.
+- OG Remote: BLE controls, BLE device signal level, and the Gateway's active Wi-Fi/mobile network signal quality.
+- Improved VOX guidance, headset detection and more precise PTT/CTS/RTS timing diagnostics.
+- Papagaj mode: AGC, look-ahead limiter, noise reduction, and speech/digital-radio audio profiles.
+- Improved Bluetooth and location permission handling, first-launch guidance and stability.
+
+**Minimum Android:** 6.0 (API 23)
+
+[Orfeusz Gateway 1.11.7 release and APK](https://github.com/szotsy/Zello-Android-Radio-Gateway/releases/tag/1.11.7).
+
+</details>
+
 <summary><strong>1.10.63 – Release notes</strong></summary>
 
 
