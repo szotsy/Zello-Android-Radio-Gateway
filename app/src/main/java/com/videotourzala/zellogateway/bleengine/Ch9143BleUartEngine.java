@@ -163,6 +163,11 @@ public final class Ch9143BleUartEngine {
         return pending != null ? pending : confirmedRtsTransmit;
     }
 
+    /** Last RTS state explicitly acknowledged by the BLE adapter. */
+    public Boolean getConfirmedRtsTransmit() {
+        return confirmedRtsTransmit;
+    }
+
     public void startScan() {
         if (!hasScanPermission()) {
             error("A BLE-kereséshez Bluetooth- vagy helymeghatározási engedély szükséges.");
