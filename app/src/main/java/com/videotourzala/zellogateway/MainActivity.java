@@ -7855,12 +7855,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             Toast.makeText(this, "A Gateway időzített üzemszünetben van.", Toast.LENGTH_SHORT).show();
             return;
         }
-        if (port == null) return;
+        if (port == null && (bleUartEngine == null || !bleUartEngine.isConnected())) return;
         try {
             final boolean transmit;
             synchronized (portLock) {
                 transmit = (rts == rtsActiveLow);
-                usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow);
+                if (bleUartEngine != null && bleUartEngine.isConnected()) bleUartEngine.setRts(transmit, rtsActiveLow);
+                else usbUartEngine.setPtt(activeUartBackend, port, transmit, rtsActiveLow);
                 rts = transmit ? !rtsActiveLow : rtsActiveLow;
             }
             markRadioTxActivity(transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége", transmit);
@@ -7890,7 +7891,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void updateButtons() {
         refreshModeDependentUi();
-        boolean interfaceConnected = port != null && usbConnection != null;
+        boolean interfaceConnected = (port != null && usbConnection != null) || (bleUartEngine != null && bleUartEngine.isConnected());
 
         if (rtsButton != null) {
             rtsButton.setEnabled(interfaceConnected);
