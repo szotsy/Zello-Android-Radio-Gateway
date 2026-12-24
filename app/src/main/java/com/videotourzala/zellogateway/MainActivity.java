@@ -86,6 +86,8 @@ import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.videotourzala.zellogateway.usbengine.UsbUartEngine;
 import com.videotourzala.zellogateway.usbengine.UsbUartAdapterBackend;
+import com.videotourzala.zellogateway.bleengine.Ch9143BleUartEngine;
+import android.bluetooth.BluetoothDevice;
 
 public class MainActivity extends Activity {
     private static final String ACTION_USB_PERMISSION =
@@ -109,6 +111,9 @@ public class MainActivity extends Activity {
     private boolean voxToggleDialogInProgress = false;
     private UsbSerialPort port;
     private UsbUartEngine usbUartEngine;
+    private Ch9143BleUartEngine bleUartEngine;
+    private final java.util.LinkedHashMap<String, BluetoothDevice> bleFoundDevices = new java.util.LinkedHashMap<>();
+    private static final int REQUEST_BLE_PERMISSIONS = 7301;
     private volatile UsbUartAdapterBackend activeUartBackend;
     private volatile android.hardware.usb.UsbDevice activeUsbDevice;
     private android.hardware.usb.UsbDeviceConnection usbConnection;
@@ -831,6 +836,40 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         persistentLogger = new DiagnosticLogger(this);
         usbUartEngine = new UsbUartEngine(this);
+        bleUartEngine = new Ch9143BleUartEngine(this, new Ch9143BleUartEngine.Listener() {
+            @Override public void onDeviceFound(BluetoothDevice device, String name, int rssi) {
+                String key = device.getAddress();
+                if (!bleFoundDevices.containsKey(key)) {
+                    bleFoundDevices.put(key, device);
+                    logDiagnostic("BLE-UART", "CH914x adapter megtalálva: " + name + " (" + rssi + " dBm)");
+                }
+            }
+            @Override public void onConnected(String name) {
+                activeAdapterName = name + " BLE";
+                updateAdapterBadge(activeAdapterName, true);
+                setStatus("BLE-UART csatlakoztatva: " + name);
+                logDiagnostic("BLE-UART", "BLE UART kapcsolat létrejött.");
+                updateButtons();
+            }
+            @Override public void onDisconnected(String reason) {
+                if (bleUartEngine != null && !bleUartEngine.isConnected()) {
+                    updateAdapterBadgeFromUsbList();
+                    logDiagnostic("BLE-UART", reason);
+                    updateButtons();
+                }
+            }
+            @Override public void onSerialData(byte[] data) {
+                logDiagnostic("BLE-UART-RX", "BLE soros adat érkezett: " + data.length + " byte.");
+            }
+            @Override public void onCtsChanged(boolean asserted) {
+                ctsLevel = asserted;
+                handler.post(() -> handleCtsSample(asserted));
+            }
+            @Override public void onError(String message) {
+                logDiagnostic("BLE-UART-HIBA", message);
+                setStatus(message);
+            }
+        });
         voxHoldToneEngine = new VoxHoldToneEngine();
         gatewayPrefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
         if (gatewayPrefs.getBoolean("remote_access_enabled", false)) ensureRemoteAccessServer();
@@ -2704,6 +2743,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         adapterBadge = new TextView(this);
         adapterBadge.setText(tr("USB NINCS CSATLAKOZVA"));
+        adapterBadge.setOnClickListener(v -> showBleUartPicker());
         adapterBadge.setTextColor(Color.WHITE);
         adapterBadge.setTextSize(10);
         adapterBadge.setGravity(Gravity.CENTER);
@@ -5808,6 +5848,55 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             setStatus("Automatikus RTS hiba: " + e.getMessage());
             appendAudioLog("Automatikus RTS hiba: " + e.getMessage());
         }
+    }
+
+
+    private void showBleUartPicker() {
+        if (bleUartEngine == null) return;
+        if (bleUartEngine.isConnected()) {
+            new AlertDialog.Builder(this).setTitle("BLE-UART")
+                    .setMessage("CH914x adapter csatlakoztatva.")
+                    .setPositiveButton("Leválasztás", (d, w) -> bleUartEngine.disconnect())
+                    .setNegativeButton("Bezárás", null).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 31
+                && (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT}, REQUEST_BLE_PERMISSIONS);
+            return;
+        }
+        bleFoundDevices.clear();
+        bleUartEngine.startScan();
+        new AlertDialog.Builder(this).setTitle("CH914x BLE-UART keresése")
+                .setMessage("Keresés folyamatban. A megtalált adapterek a keresés után választhatók ki.")
+                .setPositiveButton("Eszközlista", (d, w) -> showFoundBleDevices())
+                .setNeutralButton("Keresés leállítása", (d, w) -> bleUartEngine.stopScan())
+                .setNegativeButton("Mégse", (d, w) -> bleUartEngine.stopScan()).show();
+        handler.postDelayed(() -> {
+            if (bleUartEngine != null) {
+                bleUartEngine.stopScan();
+                showFoundBleDevices();
+            }
+        }, 7000L);
+    }
+
+    private void showFoundBleDevices() {
+        if (isFinishing() || bleFoundDevices.isEmpty()) {
+            Toast.makeText(this, "Nem található CH914x BLE-UART adapter.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        java.util.ArrayList<BluetoothDevice> devices = new java.util.ArrayList<>(bleFoundDevices.values());
+        String[] labels = new String[devices.size()];
+        for (int i = 0; i < devices.size(); i++) {
+            BluetoothDevice device = devices.get(i);
+            String name = "CH914x";
+            try { if (device.getName() != null) name = device.getName(); } catch (SecurityException ignored) { }
+            labels[i] = name + "  •  " + device.getAddress();
+        }
+        new AlertDialog.Builder(this).setTitle("BLE-UART adapter kiválasztása")
+                .setItems(labels, (dialog, which) -> bleUartEngine.connect(devices.get(which)))
+                .setNegativeButton("Mégse", null).show();
     }
 
     private void updateRogerBadge() {
