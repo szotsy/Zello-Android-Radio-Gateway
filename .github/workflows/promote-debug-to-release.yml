@@ -90,6 +90,58 @@ jobs:
           test -s "$KEYSTORE_PATH"
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
+      - name: Run pre-release quality gates
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          echo "Checking Android XML resources"
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          files = list(Path("app/src").rglob("*.xml"))
+          if not files:
+              raise SystemExit("No Android XML resources found.")
+          for path in files:
+              try:
+                  ET.parse(path)
+              except ET.ParseError as exc:
+                  raise SystemExit(f"Invalid XML: {path}: {exc}")
+          print(f"Validated {len(files)} XML files.")
+          PY
+
+          echo "Checking Python maintenance and release scripts"
+          python3 - <<'PY'
+          from pathlib import Path
+          scripts = list(Path("scripts").glob("*.py"))
+          if not scripts:
+              raise SystemExit("No Python scripts found.")
+          for path in scripts:
+              compile(path.read_text(encoding="utf-8"), str(path), "exec")
+          print(f"Validated {len(scripts)} Python scripts.")
+          PY
+
+          echo "Checking the single application version source"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("app/src/main/java/com/videotourzala/zellogateway/AppVersion.java").read_text(encoding="utf-8")
+          names = re.findall(r'\bVERSION_NAME\s*=\s*"([^"]+)"', source)
+          codes = re.findall(r'\bVERSION_CODE\s*=\s*(\d+)', source)
+          if len(names) != 1 or len(codes) != 1:
+              raise SystemExit(f"Expected exactly one VERSION_NAME and VERSION_CODE; found {len(names)} and {len(codes)}.")
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", names[0]) or int(codes[0]) < 1:
+              raise SystemExit(f"Invalid version metadata: {names[0]} ({codes[0]}).")
+          print(f"Version metadata OK: {names[0]} ({codes[0]})")
+          PY
+
+          echo "Running Android unit tests"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon testDebugUnitTest
+
+          echo "Running Android Lint"
+          ./gradlew --no-daemon lintDebug
+
       - name: Build Release APK
         run: |
           set -euo pipefail
