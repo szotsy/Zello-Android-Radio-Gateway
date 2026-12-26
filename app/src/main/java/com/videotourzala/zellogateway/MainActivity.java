@@ -7388,9 +7388,16 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private boolean isRadioOrZelloBusyForAnnouncement() {
-        return hourlyAnnouncementActive || hostPingActive || playbackPttActive || zelloPttDown
-                || zelloMessageInActive || zelloMessageOutActive || activePlaybackConfigurations > 0
-                || receiveDetected || rogerTonePlaying || (rts != rtsActiveLow);
+        return hourlyAnnouncementActive || isExternalRadioOrZelloBusyForAnnouncement()
+                || playbackPttActive || rogerTonePlaying || (rts != rtsActiveLow);
+    }
+
+    // Re-check external radio/Zello activity at every asynchronous TTS boundary.
+    // The TTS sequence itself is excluded so its own RTS/audio does not trip the interlock.
+    private boolean isExternalRadioOrZelloBusyForAnnouncement() {
+        return scheduledStandbyActive || hostPingActive || zelloPttDown
+                || zelloMessageInActive || zelloMessageOutActive
+                || activePlaybackConfigurations > 0 || receiveDetected;
     }
 
     private void initializeHourlyTts() {
@@ -7666,6 +7673,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
      */
     private void beginTtsRadioSequence(String text, String utteranceId) {
         if (!hourlyAnnouncementActive) return;
+        if (isExternalRadioOrZelloBusyForAnnouncement()) {
+            abortHourlyAnnouncementForExternalActivity("külső rádiós/Zello-aktivitás a TTS előállítása előtt");
+            return;
+        }
         if (!hasRadioAdapter()) {
             finishHourlyAnnouncement("A frissítés után megszűnt az UART-kapcsolat", false);
             return;
@@ -7722,11 +7733,23 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             recoverHourlyTts("Az előállított TTS-hangfájl nem található");
             return;
         }
+        if (isExternalRadioOrZelloBusyForAnnouncement()) {
+            abortHourlyAnnouncementForExternalActivity("külső rádiós/Zello-aktivitás a kész TTS-hang kiküldése előtt");
+            return;
+        }
         setRtsFromPlayback(true, "Előállított TTS – rádióadás");
         handler.postDelayed(() -> {
             if (!hourlyAnnouncementActive) return;
+            if (isExternalRadioOrZelloBusyForAnnouncement()) {
+                abortHourlyAnnouncementForExternalActivity("külső rádiós/Zello-aktivitás a TTS adás előtti várakozás alatt");
+                return;
+            }
             playRogerForAnnouncement(() -> {
                 if (!hourlyAnnouncementActive) return;
+                if (isExternalRadioOrZelloBusyForAnnouncement()) {
+                    abortHourlyAnnouncementForExternalActivity("külső rádiós/Zello-aktivitás a TTS lejátszás indítása előtt");
+                    return;
+                }
                 try {
                     MediaPlayer player = new MediaPlayer();
                     hourlySpeechPlayer = player;
@@ -7757,6 +7780,14 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         return true;
                     });
                     player.setOnPreparedListener(mp -> {
+                        if (!hourlyAnnouncementActive || isExternalRadioOrZelloBusyForAnnouncement()) {
+                            logDiagnostic("TTS-RETESZ", "A kész TTS-hang lejátszása tiltva: a rádió/Zello csatorna időközben foglalt lett.");
+                            releaseHourlySpeechPlayer();
+                            if (hourlyAnnouncementActive) {
+                                abortHourlyAnnouncementForExternalActivity("külső rádiós/Zello-aktivitás a MediaPlayer előkészítése alatt");
+                            }
+                            return;
+                        }
                         logDiagnostic("TTS-MEDIAPLAYER", "onPrepared; duration=" + mp.getDuration()
                                 + "ms; audioSessionId=" + mp.getAudioSessionId() + "; start() következik.");
                         logTtsOutputDevices("MediaPlayer onPrepared előtt");
