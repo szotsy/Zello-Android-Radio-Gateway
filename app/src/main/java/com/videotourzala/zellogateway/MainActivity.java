@@ -323,6 +323,9 @@ public class MainActivity extends Activity {
                 zelloMessageInStartedElapsed = 0L;
             }
             zelloMessageOutActive = intent.getBooleanExtra("MESSAGE_OUT", false);
+            if (zelloMessageInActive || zelloMessageOutActive) {
+                stopWeatherTtsForExternalActivity("Zello MESSAGE_STATE " + (zelloMessageOutActive ? "OUT" : "IN"));
+            }
             String contact = intent.getStringExtra("CONTACT_NAME");
             if (contact == null || contact.trim().isEmpty()) {
                 contact = intent.getStringExtra("CONTACT_DISPLAY_NAME");
@@ -640,6 +643,7 @@ public class MainActivity extends Activity {
     private volatile boolean hourlyAnnouncementActive = false;
     private TextToSpeech hourlyTts;
     private TextToSpeech weatherTts;
+    private volatile boolean weatherTtsSpeaking = false;
     private volatile String pendingPapagajVoiceFeedback;
     private volatile java.util.concurrent.CountDownLatch papagajFeedbackLatch;
     private static final String PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX = "papagaj_dtmf_feedback_";
@@ -6041,6 +6045,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void handlePlaybackConfigurationCount(int count) {
         if (!playbackMonitoringEnabled) return;
+        if (weatherTtsSpeaking && count > 0) {
+            stopWeatherTtsForExternalActivity("külső Android/Zello hanglejátszás");
+        }
         // Papagaj owns its PTT/Roger sequence. Ignore its own AudioTrack events
         // so the independent Zello monitor cannot trigger a duplicate Roger.
         if (papagajModeActive) return;
@@ -6935,6 +6942,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         handler.postDelayed(() -> {
             if (engine != hourlyTts && engine != weatherTts) return;
             if (HOURLY_ANNOUNCEMENT_UTTERANCE.equals(utteranceId) && !hourlyAnnouncementActive) return;
+            if (WEATHER_TTS_UTTERANCE.equals(utteranceId) && isRadioOrZelloBusyForAnnouncement()) {
+                logDiagnostic("WEATHER-TTS-RETESZ", "Időjárás-felolvasás elhalasztva: a rádió/Zello csatorna foglalt.");
+                handler.postDelayed(() -> speakWithGlobalDelay(engine, text, utteranceId), 1000L);
+                return;
+            }
             logDiagnostic("TTS-TRACE", "speak() hívás előtt; engine=" + describeTtsEngine(engine)
                     + "; utteranceId=" + utteranceId + "; szöveghossz=" + text.length()
                     + "; queue=QUEUE_FLUSH; thread=" + Thread.currentThread().getName());
@@ -7347,14 +7359,17 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
                 weatherTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String utteranceId) {
+                        if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) weatherTtsSpeaking = true;
                         logDiagnostic("WEATHER-TTS-CALLBACK", "onStart; utteranceId=" + utteranceId
                                 + "; thread=" + Thread.currentThread().getName());
                     }
                     @Override public void onDone(String utteranceId) {
+                        if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) weatherTtsSpeaking = false;
                         logDiagnostic("WEATHER-TTS-CALLBACK", "onDone; utteranceId=" + utteranceId
                                 + "; thread=" + Thread.currentThread().getName());
                     }
                     @Override public void onError(String utteranceId) {
+                        if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) weatherTtsSpeaking = false;
                         logDiagnostic("WEATHER-TTS-CALLBACK-HIBA", "onError; utteranceId=" + utteranceId
                                 + "; thread=" + Thread.currentThread().getName());
                     }
@@ -7391,6 +7406,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             gatewayPrefs.edit().putString(PREF_STATION_ID_TEXT, text).apply();
         }
         return text == null ? "" : text;
+    }
+
+    private void stopWeatherTtsForExternalActivity(String reason) {
+        if (!weatherTtsSpeaking) return;
+        weatherTtsSpeaking = false;
+        try { if (weatherTts != null) weatherTts.stop(); } catch (Exception ignored) { }
+        logDiagnostic("WEATHER-TTS-RETESZ", "Az időjárás-felolvasás megszakítva külső aktivitás miatt: " + reason);
     }
 
     private boolean isRadioOrZelloBusyForAnnouncement() {
@@ -8284,6 +8306,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         String action = down ? "com.zello.ptt.down" : "com.zello.ptt.up";
         if (down && hourlyAnnouncementActive) abortHourlyAnnouncementForExternalActivity("rádiós vétel / CTS PTT");
+        if (down) stopWeatherTtsForExternalActivity("rádiós vétel / CTS PTT");
         try {
             sendBroadcast(new Intent(action));
             zelloPttDown = down;
