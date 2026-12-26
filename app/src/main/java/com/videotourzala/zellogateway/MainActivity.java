@@ -6044,10 +6044,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // Papagaj owns its PTT/Roger sequence. Ignore its own AudioTrack events
         // so the independent Zello monitor cannot trigger a duplicate Roger.
         if (papagajModeActive) return;
-        if (rogerTonePlaying) {
-            activePlaybackConfigurations = count;
-            return;
-        }
         if (scheduledStandbyActive) {
             activePlaybackConfigurations = count;
             return;
@@ -6062,6 +6058,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             } else if (previousCount > 0) {
                 logDiagnostic("TTS-RETESZ", "A külső hanglejátszás megszűnt az automatikus TTS alatt.");
             }
+            return;
+        }
+        if (rogerTonePlaying) {
+            activePlaybackConfigurations = count;
             return;
         }
         int previousCount = activePlaybackConfigurations;
