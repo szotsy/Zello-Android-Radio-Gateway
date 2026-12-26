@@ -6053,9 +6053,15 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             return;
         }
         if (hourlyAnnouncementActive) {
+            int previousCount = activePlaybackConfigurations;
             activePlaybackConfigurations = count;
             updateZelloConnectionStatus(zelloConnectionStatusView);
-            logDiagnostic("STATION-ID", "AudioPlaybackCallback figyelmen kívül hagyva: az Orfeusz saját TTS-bemondása aktív.");
+            if (count > 0) {
+                logDiagnostic("TTS-RETESZ", "Külső Android/Zello hanglejátszás indult az automatikus TTS alatt; a bemondás megszakad.");
+                abortHourlyAnnouncementForExternalActivity("külső Android/Zello hanglejátszás");
+            } else if (previousCount > 0) {
+                logDiagnostic("TTS-RETESZ", "A külső hanglejátszás megszűnt az automatikus TTS alatt.");
+            }
             return;
         }
         int previousCount = activePlaybackConfigurations;
@@ -7788,6 +7794,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             }
                             return;
                         }
+                        if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(mp.getAudioSessionId());
                         logDiagnostic("TTS-MEDIAPLAYER", "onPrepared; duration=" + mp.getDuration()
                                 + "ms; audioSessionId=" + mp.getAudioSessionId() + "; start() következik.");
                         logTtsOutputDevices("MediaPlayer onPrepared előtt");
@@ -7832,6 +7839,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     private void releaseHourlySpeechPlayer() {
         MediaPlayer player = hourlySpeechPlayer;
         hourlySpeechPlayer = null;
+        if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
         if (player != null) {
             try { player.setOnCompletionListener(null); player.setOnErrorListener(null); player.setOnPreparedListener(null); } catch (Exception ignored) { }
             try { player.stop(); } catch (Exception ignored) { }
@@ -7865,6 +7873,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         .setTransferMode(AudioTrack.MODE_STATIC)
                         .setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
+                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
                 track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
             } catch (Exception e) {
@@ -7874,6 +7883,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     try { track.stop(); } catch (Exception ignored) { }
                     try { track.release(); } catch (Exception ignored) { }
                 }
+                if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(-1);
                 handler.post(onComplete);
             }
         }, "OG-TTS-Roger").start();
