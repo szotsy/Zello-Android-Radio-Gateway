@@ -6950,7 +6950,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             logDiagnostic("TTS-TRACE", "speak() hívás előtt; engine=" + describeTtsEngine(engine)
                     + "; utteranceId=" + utteranceId + "; szöveghossz=" + text.length()
                     + "; queue=QUEUE_FLUSH; thread=" + Thread.currentThread().getName());
+            if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) weatherTtsSpeaking = true;
             int result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId);
+            if (result == TextToSpeech.ERROR && WEATHER_TTS_UTTERANCE.equals(utteranceId)) weatherTtsSpeaking = false;
             logDiagnostic("TTS-TRACE", "speak() visszatért; result=" + result
                     + (result == TextToSpeech.SUCCESS ? " (SUCCESS)" : result == TextToSpeech.ERROR ? " (ERROR)" : " (ismeretlen)")
                     + "; utteranceId=" + utteranceId);
