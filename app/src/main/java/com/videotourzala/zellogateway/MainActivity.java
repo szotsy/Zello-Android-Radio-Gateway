@@ -116,6 +116,10 @@ public class MainActivity extends Activity {
     private final java.util.LinkedHashMap<String, BluetoothDevice> bleFoundDevices = new java.util.LinkedHashMap<>();
     private static final int REQUEST_BLE_PERMISSIONS = 7301;
     private boolean bleScanPendingAfterPermission = false;
+    private boolean bootBleReconnectPendingAfterPermission = false;
+    private String pendingBootBleAddress = "";
+    private boolean bootRecoveryPending = false;
+    private long usbPermissionRetryAfterElapsed = 0L;
     private boolean blePermissionRequestedFromGuide = false;
     private boolean bleScanPendingAfterSettings = false;
     private long bleScanGeneration = 0L;
@@ -835,8 +839,11 @@ public class MainActivity extends Activity {
             if (ACTION_USB_PERMISSION.equals(intent.getAction())) {
                 if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                     usbPermissionPending = false;
+                    usbPermissionRetryAfterElapsed = 0L;
                     refreshUsb();
                 } else {
+                    usbPermissionPending = false;
+                    usbPermissionRetryAfterElapsed = SystemClock.elapsedRealtime() + 60000L;
                     setStatus(tr("USB-engedély megtagadva"));
                     updateButtons();
                 }
@@ -852,6 +859,13 @@ public class MainActivity extends Activity {
                 if (!bleFoundDevices.containsKey(key)) {
                     bleFoundDevices.put(key, device);
                     logDiagnostic("BLE-UART", "CH914x adapter megtalálva: " + name + " (" + rssi + " dBm)");
+                }
+                if (!pendingBootBleAddress.isEmpty()
+                        && pendingBootBleAddress.equalsIgnoreCase(key)) {
+                    pendingBootBleAddress = "";
+                    bleUartEngine.stopScan();
+                    logDiagnostic("BLE-AUTO", "A korábban kiválasztott BLE-UART adapter megtalálva; automatikus csatlakozás indul.");
+                    bleUartEngine.connect(device);
                 }
             }
             @Override public void onConnected(String name) {
@@ -965,9 +979,52 @@ public class MainActivity extends Activity {
     @Override public void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("boot_recovery", false)) {
+            bootRecoveryPending = true;
+            if (gatewayPrefs != null) gatewayPrefs.edit().putBoolean("boot_recovery_pending", false).apply();
+        }
         if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) {
             handler.postDelayed(() -> refreshUsb(), 400L);
         }
+        runBootRecoveryIfRequested();
+    }
+
+    private void runBootRecoveryIfRequested() {
+        if (!bootRecoveryPending) return;
+        bootRecoveryPending = false;
+        handler.postDelayed(() -> {
+            if (gatewayShuttingDown || isFinishing() || isDestroyed()) return;
+            logDiagnostic("BOOT-HELYREÁLLÍTÁS", "Rendszerindítás utáni helyreállítás: USB-felismerés és mentett BLE-adapter keresése.");
+            refreshUsb();
+            startBootBleReconnect();
+        }, 1200L);
+    }
+
+    private void startBootBleReconnect() {
+        if (gatewayPrefs == null || !gatewayPrefs.getBoolean("auto_start_on_boot", true)
+                || bleUartEngine == null || bleUartEngine.isConnected()) return;
+        String address = gatewayPrefs.getString("ble_last_device_address", "");
+        if (address == null || address.trim().isEmpty()) return;
+        if (!hasBleRuntimePermissions()) {
+            bootBleReconnectPendingAfterPermission = true;
+            requestBlePermissions(false, false);
+            return;
+        }
+        pendingBootBleAddress = address.trim();
+        bleFoundDevices.clear();
+        bleUartEngine.startScan();
+        if (!bleUartEngine.isScanning()) {
+            pendingBootBleAddress = "";
+            logDiagnostic("BLE-AUTO", "Az automatikus BLE-keresés nem indult el; ellenőrizd a Bluetooth- és helymeghatározási beállításokat.");
+            return;
+        }
+        handler.postDelayed(() -> {
+            if (address.equalsIgnoreCase(pendingBootBleAddress)) {
+                pendingBootBleAddress = "";
+                if (bleUartEngine != null) bleUartEngine.stopScan();
+                logDiagnostic("BLE-AUTO", "A korábban használt BLE-UART adapter 20 másodpercen belül nem található.");
+            }
+        }, 20000L);
     }
 
     @Override public void onCreate(Bundle savedInstanceState) {
@@ -992,6 +1049,9 @@ public class MainActivity extends Activity {
         bleUartEngine.setListener(createBleUartListener());
         voxHoldToneEngine = new VoxHoldToneEngine();
         gatewayPrefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
+        bootRecoveryPending = gatewayPrefs.getBoolean("boot_recovery_pending", false)
+                || (getIntent() != null && getIntent().getBooleanExtra("boot_recovery", false));
+        if (bootRecoveryPending) gatewayPrefs.edit().putBoolean("boot_recovery_pending", false).apply();
         if (gatewayPrefs.getBoolean("remote_access_enabled", false)) ensureRemoteAccessServer();
         boolean radioAppearance = gatewayPrefs.getBoolean("radio_appearance", false);
         setRequestedOrientation(radioAppearance
@@ -1053,6 +1113,7 @@ public class MainActivity extends Activity {
         startPlaybackMonitoring();
         refreshUsb();
         handler.postDelayed(usbReconnectWatchdog, 2000L);
+        runBootRecoveryIfRequested();
         lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
         handler.postDelayed(hostHealthWatchdog, HOST_HEALTH_INTERVAL_MS);
         if (gatewayPrefs.getBoolean(PREF_GATEWAY_SCHEDULE_STANDBY, false)) applyScheduledStandbyState(true);
@@ -1400,6 +1461,7 @@ public class MainActivity extends Activity {
         dict.put("Modern nézet", new String[]{"Modern view", "Moderne Ansicht", "Современный вид"});
         dict.put("Egyszerű nézet", new String[]{"Simple view", "Einfache Ansicht", "Простой вид"});
 dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настройки"});
+        dict.put("Automatikus indulás rendszerindításkor", new String[]{"Start automatically when the device boots", "Automatischer Start beim Hochfahren", "Автозапуск при включении устройства"});
         dict.put("Távoli hozzáférés", new String[]{"Remote access", "Fernzugriff", "Удалённый доступ"});
         dict.put("Bezárás", new String[]{"Close", "Schließen", "Закрыть"});
         dict.put("Nyelv", new String[]{"Language", "Sprache", "Язык"});
@@ -4953,6 +5015,15 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         gatewayScheduleButtonLp.topMargin = dp(3);
         panel.addView(gatewayScheduleButton, gatewayScheduleButtonLp);
 
+        CheckBox autoStartOnBoot = new CheckBox(this);
+        autoStartOnBoot.setText(tr("Automatikus indulás rendszerindításkor"));
+        autoStartOnBoot.setTextSize(13);
+        autoStartOnBoot.setMinHeight(dp(34));
+        autoStartOnBoot.setChecked(gatewayPrefs.getBoolean("auto_start_on_boot", true));
+        autoStartOnBoot.setOnCheckedChangeListener((button, checked) ->
+                gatewayPrefs.edit().putBoolean("auto_start_on_boot", checked).apply());
+        panel.addView(autoStartOnBoot);
+
         TextView appearanceLabel = new TextView(this);
         appearanceLabel.setText(tr("Megjelenés"));
         appearanceLabel.setTextSize(15);
@@ -6348,7 +6419,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             labels[i] = name + "  •  " + device.getAddress();
         }
         new AlertDialog.Builder(this).setTitle("BLE-UART adapter kiválasztása")
-                .setItems(labels, (dialog, which) -> bleUartEngine.connect(devices.get(which)))
+                .setItems(labels, (dialog, which) -> {
+                    BluetoothDevice selected = devices.get(which);
+                    try {
+                        gatewayPrefs.edit().putString("ble_last_device_address", selected.getAddress()).apply();
+                    } catch (SecurityException ignored) { }
+                    bleUartEngine.connect(selected);
+                })
                 .setNegativeButton("Mégse", null).show();
     }
 
@@ -6804,6 +6881,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         java.util.List<UsbSerialDriver> drivers =
                 UsbSerialProber.getDefaultProber().findAllDrivers(usbManager);
         if (port != null && usbConnection != null) return;
+        if (SystemClock.elapsedRealtime() < usbPermissionRetryAfterElapsed) return;
         if (isBleRadioActive()) {
             UsbSerialDriver detectedUsb = usbUartEngine.findSupportedDriver(drivers);
             if (detectedUsb != null) {
@@ -8724,12 +8802,16 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             boolean granted = hasBleRuntimePermissions();
             boolean resumeScan = bleScanPendingAfterPermission;
             boolean fromGuide = blePermissionRequestedFromGuide;
+            boolean resumeBootReconnect = bootBleReconnectPendingAfterPermission;
             bleScanPendingAfterPermission = false;
             blePermissionRequestedFromGuide = false;
+            bootBleReconnectPendingAfterPermission = false;
             if (!granted) {
                 Toast.makeText(this, tr("A BLE-UART használatához Bluetooth-engedély szükséges."), Toast.LENGTH_LONG).show();
             }
-            if (fromGuide && permissionGuideActive) {
+            if (resumeBootReconnect && granted) {
+                startBootBleReconnect();
+            } else if (fromGuide && permissionGuideActive) {
                 showPermissionGuideStep(4);
             } else if (resumeScan && granted) {
                 startBleUartScan();
