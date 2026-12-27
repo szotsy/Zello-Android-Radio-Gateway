@@ -1,6 +1,5 @@
 package com.videotourzala.zellogateway;
 
-import android.app.BroadcastReceiver;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
