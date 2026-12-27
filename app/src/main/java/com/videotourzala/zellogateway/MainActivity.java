@@ -643,6 +643,10 @@ public class MainActivity extends Activity {
     private volatile boolean hourlyAnnouncementActive = false;
     private TextToSpeech hourlyTts;
     private TextToSpeech weatherTts;
+    private String hourlyTtsEnginePackage = null;
+    private String weatherTtsEnginePackage = null;
+    private final java.util.Set<String> triedHourlyTtsEngines = new java.util.HashSet<>();
+    private final java.util.Set<String> triedWeatherTtsEngines = new java.util.HashSet<>();
     private volatile boolean weatherTtsSpeaking = false;
     private volatile String pendingPapagajVoiceFeedback;
     private volatile java.util.concurrent.CountDownLatch papagajFeedbackLatch;
@@ -6958,7 +6962,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     + "; utteranceId=" + utteranceId);
             if (result == TextToSpeech.ERROR) {
                 logDiagnostic("TTS-HIBA", "A közös TTS-felolvasás nem indult el: " + utteranceId);
-                if (HOURLY_ANNOUNCEMENT_UTTERANCE.equals(utteranceId))
+                if (WEATHER_TTS_UTTERANCE.equals(utteranceId))
+                    fallbackWeatherTts(text, "A TTS speak() azonnali hibát jelzett");
+                else if (HOURLY_ANNOUNCEMENT_UTTERANCE.equals(utteranceId))
                     finishHourlyAnnouncement("A TTS speak() hibaértékkel tért vissza", false);
             }
         }, delay);
@@ -7350,12 +7356,20 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             speakWithGlobalDelay(weatherTts, speechText, WEATHER_TTS_UTTERANCE);
             return;
         }
-        logDiagnostic("WEATHER-TTS-ENGINE", "Időjárás TTS motor inicializálása indul.");
-        weatherTts = new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
+        logDiagnostic("WEATHER-TTS-ENGINE", "Időjárás TTS motor inicializálása indul; kiválasztott motor="
+                + (weatherTtsEnginePackage == null ? "rendszer-alapértelmezett" : weatherTtsEnginePackage));
+        TextToSpeech.OnInitListener listener = status -> handler.post(() -> {
             logDiagnostic("WEATHER-TTS-ENGINE", "Inicializálási callback; status=" + status
                     + (status == TextToSpeech.SUCCESS ? " (SUCCESS)" : " (ERROR)")
                     + "; engine=" + describeTtsEngine(weatherTts));
             if (status == TextToSpeech.SUCCESS && weatherTts != null) {
+                try {
+                    String activeEngine = weatherTts.getDefaultEngine();
+                    if (activeEngine != null) {
+                        weatherTtsEnginePackage = activeEngine;
+                        triedWeatherTtsEngines.add(activeEngine);
+                    }
+                } catch (Exception ignored) { }
                 weatherTts.setAudioAttributes(new android.media.AudioAttributes.Builder()
                         .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
@@ -7371,7 +7385,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                                 + "; thread=" + Thread.currentThread().getName());
                     }
                     @Override public void onError(String utteranceId) {
-                        if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) weatherTtsSpeaking = false;
+                        if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) {
+                            weatherTtsSpeaking = false;
+                            handler.post(() -> fallbackWeatherTts(speechText,
+                                    "A TTS-motor hanggenerálási callback hibát jelzett"));
+                        }
                         logDiagnostic("WEATHER-TTS-CALLBACK-HIBA", "onError; utteranceId=" + utteranceId
                                 + "; thread=" + Thread.currentThread().getName());
                     }
@@ -7379,10 +7397,29 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 logDiagnostic("WEATHER-TTS-ENGINE", "AudioAttributes beállítva; " + describeTtsEngine(weatherTts));
                 speakWithGlobalDelay(weatherTts, speechText, WEATHER_TTS_UTTERANCE);
             } else {
-                logDiagnostic("WEATHER-TTS-HIBA", "Az időjárás TTS-motor nem indult el.");
-                Toast.makeText(this, tr("A TTS-motor nem indult el."), Toast.LENGTH_LONG).show();
+                fallbackWeatherTts(speechText, "Az időjárás TTS-motor nem indult el");
             }
-        }));
+        });
+        weatherTts = weatherTtsEnginePackage == null
+                ? new TextToSpeech(getApplicationContext(), listener)
+                : new TextToSpeech(getApplicationContext(), listener, weatherTtsEnginePackage);
+    }
+
+    private void fallbackWeatherTts(String speechText, String reason) {
+        rememberFailedWeatherTtsEngine();
+        if (weatherTts != null) {
+            try { weatherTts.stop(); } catch (Exception ignored) { }
+            try { weatherTts.shutdown(); } catch (Exception ignored) { }
+            weatherTts = null;
+        }
+        String nextEngine = findNextTtsEngine(triedWeatherTtsEngines);
+        if (nextEngine == null) {
+            logDiagnostic("WEATHER-TTS-FALLBACK-HIBA", reason + "; nincs több elérhető, kipróbálható TTS-motor. A rádiós adás nem indul.");
+            return;
+        }
+        weatherTtsEnginePackage = nextEngine;
+        logDiagnostic("WEATHER-TTS-FALLBACK", reason + "; automatikus váltás erre a motorra: " + nextEngine);
+        initializeWeatherTts(speechText);
     }
 
     private String combineAnnouncementTexts(String stationText, String weatherText) {
@@ -7437,98 +7474,117 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 + "; Android API=" + Build.VERSION.SDK_INT + "; Android release=" + Build.VERSION.RELEASE
                 + "; locale=" + java.util.Locale.getDefault()
                 + "; elérhető TTS motorok=" + describeInstalledTtsEngines());
-        hourlyTts = new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
-            hourlyTtsInitializing = false;
-            logDiagnostic("TTS-ENGINE", "TTS inicializálási callback; status=" + status
-                    + (status == TextToSpeech.SUCCESS ? " (SUCCESS)" : " (ERROR)")
-                    + "; engine=" + describeTtsEngine(hourlyTts));
-            if (status != TextToSpeech.SUCCESS || hourlyTts == null) {
-                hourlyTtsReady = false;
-                logDiagnostic("STATION-ID-TTS", "A TTS-motor inicializálása sikertelen.");
-                try { if (hourlyTts != null) hourlyTts.shutdown(); } catch (Exception ignored) { }
-                hourlyTts = null;
-                if (hourlyAnnouncementEnabled || weatherAnnouncementEnabled) {
-                    logDiagnostic("TTS-HIBA", "A TTS-beállítás aktív maradt; az esedékes ciklus hibakezeléssel zárul, Host Ping legfeljebb 60 percenként küldhető.");
-                }
-                if (hourlyManualTestPending) {
-                    hourlyManualTestPending = false;
-                    Toast.makeText(this, tr("A TTS-motor nem indult el. Ellenőrizd az Android szövegfelolvasási beállításait."), Toast.LENGTH_LONG).show();
-                }
+        hourlyTts = hourlyTtsEnginePackage == null
+                ? new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
+                    handleHourlyTtsInitialization(status);
+                }))
+                : new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
+                    handleHourlyTtsInitialization(status);
+                }), hourlyTtsEnginePackage);
+    }
+
+    private void handleHourlyTtsInitialization(int status) {
+        logDiagnostic("TTS-ENGINE", "TTS inicializálási callback; status=" + status
+                + (status == TextToSpeech.SUCCESS ? " (SUCCESS)" : " (ERROR)")
+                + "; engine=" + describeTtsEngine(hourlyTts));
+        if (status != TextToSpeech.SUCCESS || hourlyTts == null) {
+            hourlyTtsReady = false;
+            rememberFailedHourlyTtsEngine();
+            try { if (hourlyTts != null) hourlyTts.shutdown(); } catch (Exception ignored) { }
+            hourlyTts = null;
+            String nextEngine = findNextTtsEngine(triedHourlyTtsEngines);
+            if (nextEngine != null) {
+                hourlyTtsEnginePackage = nextEngine;
+                logDiagnostic("TTS-FALLBACK", "Az elsődleges TTS-motor inicializálása sikertelen; váltás erre: " + nextEngine);
+                initializeHourlyTts();
                 return;
             }
-            hourlyTts.setAudioAttributes(new android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build());
-            hourlyTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String utteranceId) {
-                    logDiagnostic("TTS-CALLBACK", "onStart; utteranceId=" + utteranceId
-                            + "; callbackThread=" + Thread.currentThread().getName());
-                    if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
-                        logDiagnostic("STATION-ID-TTS", "Az Android TTS-motor megkezdte a tényleges bemondás hangfájlba szintetizálását.");
-                    } else if (utteranceId != null && utteranceId.startsWith(PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX)) {
-                        logDiagnostic("PAPAGAJ-TTS", "A Papagáj DTMF-visszajelzés felolvasása elindult.");
-                    } else {
-                        logDiagnostic("STATION-ID-TTS", STATION_ID_LOCAL_TEST_UTTERANCE.equals(utteranceId)
-                                ? "Helyi TTS-próba felolvasása elindult." : "A rádiós állomásazonosító felolvasása elindult.");
-                    }
-                }
-                @Override public void onDone(String utteranceId) {
-                    logDiagnostic("TTS-CALLBACK", "onDone; utteranceId=" + utteranceId
-                            + "; callbackThread=" + Thread.currentThread().getName());
-                    if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
-                        handler.removeCallbacks(hourlyTtsSynthesisTimeout);
-                        handler.post(() -> {
-                            if (hourlyAnnouncementActive && pendingHourlySpeechFile != null && pendingHourlySpeechFile.isFile()
-                                    && pendingHourlySpeechFile.length() > 44L) {
-                                logDiagnostic("STATION-ID-TTS", "A tényleges bemondás hangfájlja elkészült (" + pendingHourlySpeechFile.length() + " bájt); most indulhat a rádióadás.");
-                                startPreparedHourlyRadioPlayback();
-                            } else recoverHourlyTts("A TTS nem adott használható hangfájlt");
-                        });
-                    } else if (utteranceId != null && utteranceId.startsWith(PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX)) {
-                        java.util.concurrent.CountDownLatch latch = papagajFeedbackLatch;
-                        logDiagnostic("PAPAGAJ-TTS", "A Papagáj DTMF-visszajelzés elkészült.");
-                        if (latch != null) latch.countDown();
-                    } else if (STATION_ID_LOCAL_TEST_UTTERANCE.equals(utteranceId)) {
-                        logDiagnostic("STATION-ID-TTS", "Helyi TTS-próba befejeződött; USB/PTT nem volt használva.");
-                    } else {
-                        handler.post(() -> playRogerForAnnouncement(
-                                () -> finishHourlyAnnouncement("TTS-felolvasás és záró Roger hang befejeződött", true)));
-                    }
-                }
-                @Override public void onError(String utteranceId) {
-                    logDiagnostic("TTS-CALLBACK-HIBA", "onError; utteranceId=" + utteranceId
-                            + "; callbackThread=" + Thread.currentThread().getName());
-                    if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
-                        handler.removeCallbacks(hourlyTtsSynthesisTimeout);
-                        handler.post(() -> recoverHourlyTts("Az Android TTS hanggenerálási callback hibát jelzett"));
-                    } else if (utteranceId != null && utteranceId.startsWith(PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX)) {
-                        java.util.concurrent.CountDownLatch latch = papagajFeedbackLatch;
-                        logDiagnostic("PAPAGAJ-TTS-HIBA", "A Papagáj DTMF-visszajelzés TTS-hibával leállt.");
-                        if (latch != null) latch.countDown();
-                    } else if (STATION_ID_LOCAL_TEST_UTTERANCE.equals(utteranceId)) {
-                        logDiagnostic("STATION-ID-TTS-HIBA", "A helyi TTS-próba felolvasása sikertelen.");
-                        handler.post(() -> Toast.makeText(MainActivity.this, tr("A próba felolvasása nem sikerült. Ellenőrizd az Android szövegfelolvasási beállításait."), Toast.LENGTH_LONG).show());
-                    } else {
-                        handler.post(() -> playRogerForAnnouncement(
-                                () -> finishHourlyAnnouncement("TTS-felolvasási hiba; záró SEL5 elküldve", false)));
-                    }
-                }
-            });
-            boolean languageReady = applyHourlyTtsLanguage();
+            logDiagnostic("STATION-ID-TTS-HIBA", "A TTS inicializálása minden elérhető motorral sikertelen; rádiós adás nem indul.");
             if (hourlyManualTestPending) {
                 hourlyManualTestPending = false;
-                if (languageReady) speakLocalStationIdTest();
-                else Toast.makeText(this, tr("Nem érhető el TTS-hang. Ellenőrizd az Android szövegfelolvasási beállításait."), Toast.LENGTH_LONG).show();
-            } else if ((hourlyAnnouncementEnabled || weatherAnnouncementEnabled) && languageReady) {
-                if (hourlyTtsRetryPending) {
-                    hourlyTtsRetryPending = false;
-                    scheduleHourlyAnnouncementRetry("TTS-motor sikeresen újrainicializálva");
+                Toast.makeText(this, tr("A TTS-motorok nem indultak el. Ellenőrizd az Android szövegfelolvasási beállításait."), Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        try {
+            String activeEngine = hourlyTts.getDefaultEngine();
+            if (activeEngine != null) {
+                hourlyTtsEnginePackage = activeEngine;
+                triedHourlyTtsEngines.add(activeEngine);
+            }
+        } catch (Exception ignored) { }
+        hourlyTts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build());
+        hourlyTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String utteranceId) {
+                logDiagnostic("TTS-CALLBACK", "onStart; utteranceId=" + utteranceId
+                        + "; callbackThread=" + Thread.currentThread().getName());
+                if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
+                    logDiagnostic("STATION-ID-TTS", "Az Android TTS-motor megkezdte a tényleges bemondás hangfájlba szintetizálását.");
+                } else if (utteranceId != null && utteranceId.startsWith(PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX)) {
+                    logDiagnostic("PAPAGAJ-TTS", "A Papagáj DTMF-visszajelzés felolvasása elindult.");
                 } else {
-                    scheduleHourlyAnnouncementRemaining("TTS-motor készen áll");
+                    logDiagnostic("STATION-ID-TTS", STATION_ID_LOCAL_TEST_UTTERANCE.equals(utteranceId)
+                            ? "Helyi TTS-próba felolvasása elindult." : "A rádiós állomásazonosító felolvasása elindult.");
                 }
             }
-        }));
+            @Override public void onDone(String utteranceId) {
+                logDiagnostic("TTS-CALLBACK", "onDone; utteranceId=" + utteranceId
+                        + "; callbackThread=" + Thread.currentThread().getName());
+                if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
+                    handler.removeCallbacks(hourlyTtsSynthesisTimeout);
+                    handler.post(() -> {
+                        if (hourlyAnnouncementActive && pendingHourlySpeechFile != null && pendingHourlySpeechFile.isFile()
+                                && pendingHourlySpeechFile.length() > 44L) {
+                            logDiagnostic("STATION-ID-TTS", "A tényleges bemondás hangfájlja elkészült (" + pendingHourlySpeechFile.length() + " bájt); most indulhat a rádióadás.");
+                            startPreparedHourlyRadioPlayback();
+                        } else recoverHourlyTts("A TTS nem adott használható hangfájlt");
+                    });
+                } else if (utteranceId != null && utteranceId.startsWith(PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX)) {
+                    java.util.concurrent.CountDownLatch latch = papagajFeedbackLatch;
+                    logDiagnostic("PAPAGAJ-TTS", "A Papagáj DTMF-visszajelzés elkészült.");
+                    if (latch != null) latch.countDown();
+                } else if (STATION_ID_LOCAL_TEST_UTTERANCE.equals(utteranceId)) {
+                    logDiagnostic("STATION-ID-TTS", "Helyi TTS-próba befejeződött; USB/PTT nem volt használva.");
+                } else {
+                    handler.post(() -> playRogerForAnnouncement(
+                            () -> finishHourlyAnnouncement("TTS-felolvasás és záró Roger hang befejeződött", true)));
+                }
+            }
+            @Override public void onError(String utteranceId) {
+                logDiagnostic("TTS-CALLBACK-HIBA", "onError; utteranceId=" + utteranceId
+                        + "; callbackThread=" + Thread.currentThread().getName());
+                if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
+                    handler.removeCallbacks(hourlyTtsSynthesisTimeout);
+                    handler.post(() -> recoverHourlyTts("Az Android TTS hanggenerálási callback hibát jelzett"));
+                } else if (utteranceId != null && utteranceId.startsWith(PAPAGAJ_FEEDBACK_UTTERANCE_PREFIX)) {
+                    java.util.concurrent.CountDownLatch latch = papagajFeedbackLatch;
+                    logDiagnostic("PAPAGAJ-TTS-HIBA", "A Papagáj DTMF-visszajelzés TTS-hibával leállt.");
+                    if (latch != null) latch.countDown();
+                } else if (STATION_ID_LOCAL_TEST_UTTERANCE.equals(utteranceId)) {
+                    logDiagnostic("STATION-ID-TTS-HIBA", "A helyi TTS-próba felolvasása sikertelen.");
+                    handler.post(() -> Toast.makeText(MainActivity.this, tr("A próba felolvasása nem sikerült. Ellenőrizd az Android szövegfelolvasási beállításait."), Toast.LENGTH_LONG).show());
+                } else {
+                    handler.post(() -> playRogerForAnnouncement(
+                            () -> finishHourlyAnnouncement("TTS-felolvasási hiba; záró SEL5 elküldve", false)));
+                }
+            }
+        });
+        boolean languageReady = applyHourlyTtsLanguage();
+        if (hourlyManualTestPending) {
+            hourlyManualTestPending = false;
+            if (languageReady) speakLocalStationIdTest();
+            else Toast.makeText(this, tr("Nem érhető el TTS-hang. Ellenőrizd az Android szövegfelolvasási beállításait."), Toast.LENGTH_LONG).show();
+        } else if ((hourlyAnnouncementEnabled || weatherAnnouncementEnabled) && languageReady) {
+            if (hourlyTtsRetryPending) {
+                hourlyTtsRetryPending = false;
+                scheduleHourlyAnnouncementRetry("TTS-motor sikeresen újrainicializálva");
+            } else {
+                scheduleHourlyAnnouncementRemaining("TTS-motor készen áll");
+            }
+        }
     }
 
     // Local preview uses the phone speaker only. It deliberately does not touch USB or radio PTT.
@@ -7554,6 +7610,38 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private int safeMediaPosition(MediaPlayer player) {
         try { return player.getCurrentPosition(); } catch (Exception ignored) { return -1; }
+    }
+
+    // Select another installed Android TTS provider after the current provider fails.
+    // Keep a per-purpose tried set so a broken provider is not selected repeatedly.
+    private String findNextTtsEngine(java.util.Set<String> triedEngines) {
+        try {
+            android.content.Intent intent = new android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE);
+            java.util.List<android.content.pm.ResolveInfo> services = getPackageManager().queryIntentServices(intent, 0);
+            for (android.content.pm.ResolveInfo service : services) {
+                if (service.serviceInfo == null) continue;
+                String packageName = service.serviceInfo.packageName;
+                if (packageName != null && !packageName.trim().isEmpty() && !triedEngines.contains(packageName)) {
+                    return packageName;
+                }
+            }
+        } catch (Exception e) {
+            logDiagnostic("TTS-FALLBACK-HIBA", "Elérhető alternatív TTS-motorok lekérdezése sikertelen: "
+                    + e.getClass().getSimpleName() + ": " + e.getMessage());
+        }
+        return null;
+    }
+
+    private void rememberFailedHourlyTtsEngine() {
+        String packageName = hourlyTtsEnginePackage;
+        try { if (hourlyTts != null) packageName = hourlyTts.getDefaultEngine(); } catch (Exception ignored) { }
+        if (packageName != null && !packageName.trim().isEmpty()) triedHourlyTtsEngines.add(packageName);
+    }
+
+    private void rememberFailedWeatherTtsEngine() {
+        String packageName = weatherTtsEnginePackage;
+        try { if (weatherTts != null) packageName = weatherTts.getDefaultEngine(); } catch (Exception ignored) { }
+        if (packageName != null && !packageName.trim().isEmpty()) triedWeatherTtsEngines.add(packageName);
     }
 
     private String describeInstalledTtsEngines() {
@@ -7746,6 +7834,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         logDiagnostic("STATION-ID-TTS-HIBA", reason + "; a TTS-motor újrainicializálása indul. Rádióadás és Roger nem történt.");
         if (pendingHourlySpeechFile != null) { pendingHourlySpeechFile.delete(); pendingHourlySpeechFile = null; }
         hourlyTtsReady = false;
+        rememberFailedHourlyTtsEngine();
         if (hourlyTts != null) {
             try { hourlyTts.stop(); } catch (Exception ignored) { }
             try { hourlyTts.shutdown(); } catch (Exception ignored) { }
@@ -7753,8 +7842,15 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         if (hourlyAnnouncementActive) finishHourlyAnnouncement(reason, false);
         if (!gatewayShuttingDown && (hourlyAnnouncementEnabled || weatherAnnouncementEnabled)) {
-            initializeHourlyTts();
-            scheduleHourlyAnnouncementRetry("TTS-motor helyreállítása után");
+            String nextEngine = findNextTtsEngine(triedHourlyTtsEngines);
+            if (nextEngine != null) {
+                hourlyTtsEnginePackage = nextEngine;
+                logDiagnostic("TTS-FALLBACK", "TTS-hanggenerálási hiba; automatikus váltás a következő motorra: " + nextEngine);
+                initializeHourlyTts();
+                scheduleHourlyAnnouncementRetry("alternatív TTS-motor inicializálása után");
+            } else {
+                logDiagnostic("TTS-FALLBACK-HIBA", "Nincs több kipróbálható TTS-motor; a rádiós bemondás biztonságosan elmarad.");
+            }
         }
     }
 
