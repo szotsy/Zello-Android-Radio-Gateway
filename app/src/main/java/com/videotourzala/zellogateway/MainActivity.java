@@ -1052,13 +1052,15 @@ public class MainActivity extends Activity {
         if (!bleUartEngine.isScanning()) {
             pendingBootBleAddress = "";
             logDiagnostic("BLE-AUTO", "Az automatikus BLE-keresés nem indult el; ellenőrizd a Bluetooth- és helymeghatározási beállításokat.");
+            handler.postDelayed(bleReconnectWatchdog, 30000L);
             return;
         }
         handler.postDelayed(() -> {
             if (address.equalsIgnoreCase(pendingBootBleAddress)) {
                 pendingBootBleAddress = "";
                 if (bleUartEngine != null) bleUartEngine.stopScan();
-                logDiagnostic("BLE-AUTO", "A korábban használt BLE-UART adapter 20 másodpercen belül nem található.");
+                logDiagnostic("BLE-AUTO", "A korábban használt BLE-UART adapter 20 másodpercen belül nem található; újrapróbálkozás 30 másodperc múlva.");
+                handler.postDelayed(bleReconnectWatchdog, 30000L);
             }
         }, 20000L);
     }
@@ -1149,6 +1151,7 @@ public class MainActivity extends Activity {
         startPlaybackMonitoring();
         refreshUsb();
         handler.postDelayed(usbReconnectWatchdog, 2000L);
+        if (!isBleRadioActive()) handler.postDelayed(this::startBootBleReconnect, 1200L);
         runBootRecoveryIfRequested();
         lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
         handler.postDelayed(hostHealthWatchdog, HOST_HEALTH_INTERVAL_MS);
