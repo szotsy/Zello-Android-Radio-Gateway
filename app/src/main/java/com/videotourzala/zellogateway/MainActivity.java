@@ -645,6 +645,8 @@ public class MainActivity extends Activity {
     private TextToSpeech weatherTts;
     private String hourlyTtsEnginePackage = null;
     private String weatherTtsEnginePackage = null;
+    private int hourlyTtsGeneration = 0;
+    private int weatherTtsGeneration = 0;
     private final java.util.Set<String> triedHourlyTtsEngines = new java.util.HashSet<>();
     private final java.util.Set<String> triedWeatherTtsEngines = new java.util.HashSet<>();
     private volatile boolean weatherTtsSpeaking = false;
@@ -7358,7 +7360,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         logDiagnostic("WEATHER-TTS-ENGINE", "Időjárás TTS motor inicializálása indul; kiválasztott motor="
                 + (weatherTtsEnginePackage == null ? "rendszer-alapértelmezett" : weatherTtsEnginePackage));
+        final int generation = ++weatherTtsGeneration;
         TextToSpeech.OnInitListener listener = status -> handler.post(() -> {
+            if (generation != weatherTtsGeneration) return;
             logDiagnostic("WEATHER-TTS-ENGINE", "Inicializálási callback; status=" + status
                     + (status == TextToSpeech.SUCCESS ? " (SUCCESS)" : " (ERROR)")
                     + "; engine=" + describeTtsEngine(weatherTts));
@@ -7373,6 +7377,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 weatherTts.setAudioAttributes(new android.media.AudioAttributes.Builder()
                         .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                         .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                final int listenerGeneration = weatherTtsGeneration;
                 weatherTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                     @Override public void onStart(String utteranceId) {
                         if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) weatherTtsSpeaking = true;
@@ -7385,6 +7390,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                                 + "; thread=" + Thread.currentThread().getName());
                     }
                     @Override public void onError(String utteranceId) {
+                        if (listenerGeneration != weatherTtsGeneration) return;
                         if (WEATHER_TTS_UTTERANCE.equals(utteranceId)) {
                             weatherTtsSpeaking = false;
                             handler.post(() -> fallbackWeatherTts(speechText,
@@ -7474,13 +7480,14 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 + "; Android API=" + Build.VERSION.SDK_INT + "; Android release=" + Build.VERSION.RELEASE
                 + "; locale=" + java.util.Locale.getDefault()
                 + "; elérhető TTS motorok=" + describeInstalledTtsEngines());
+        final int generation = ++hourlyTtsGeneration;
+        TextToSpeech.OnInitListener listener = status -> handler.post(() -> {
+            if (generation != hourlyTtsGeneration) return;
+            handleHourlyTtsInitialization(status);
+        });
         hourlyTts = hourlyTtsEnginePackage == null
-                ? new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
-                    handleHourlyTtsInitialization(status);
-                }))
-                : new TextToSpeech(getApplicationContext(), status -> handler.post(() -> {
-                    handleHourlyTtsInitialization(status);
-                }), hourlyTtsEnginePackage);
+                ? new TextToSpeech(getApplicationContext(), listener)
+                : new TextToSpeech(getApplicationContext(), listener, hourlyTtsEnginePackage);
     }
 
     private void handleHourlyTtsInitialization(int status) {
@@ -7517,6 +7524,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build());
+        final int listenerGeneration = hourlyTtsGeneration;
         hourlyTts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String utteranceId) {
                 logDiagnostic("TTS-CALLBACK", "onStart; utteranceId=" + utteranceId
@@ -7554,6 +7562,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 }
             }
             @Override public void onError(String utteranceId) {
+                if (listenerGeneration != hourlyTtsGeneration) return;
                 logDiagnostic("TTS-CALLBACK-HIBA", "onError; utteranceId=" + utteranceId
                         + "; callbackThread=" + Thread.currentThread().getName());
                 if (utteranceId != null && utteranceId.startsWith(HOURLY_SYNTH_UTTERANCE_PREFIX)) {
