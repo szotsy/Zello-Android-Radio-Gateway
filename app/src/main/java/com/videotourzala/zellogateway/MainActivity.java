@@ -7491,6 +7491,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private void handleHourlyTtsInitialization(int status) {
+        hourlyTtsInitializing = false;
         logDiagnostic("TTS-ENGINE", "TTS inicializálási callback; status=" + status
                 + (status == TextToSpeech.SUCCESS ? " (SUCCESS)" : " (ERROR)")
                 + "; engine=" + describeTtsEngine(hourlyTts));
