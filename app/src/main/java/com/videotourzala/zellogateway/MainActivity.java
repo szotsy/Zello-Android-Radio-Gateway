@@ -1151,7 +1151,8 @@ public class MainActivity extends Activity {
         startPlaybackMonitoring();
         refreshUsb();
         handler.postDelayed(usbReconnectWatchdog, 2000L);
-        if (!isBleRadioActive()) handler.postDelayed(this::startBootBleReconnect, 1200L);
+        if (!isBleRadioActive() && !bootRecoveryPending)
+            handler.postDelayed(this::startBootBleReconnect, 1200L);
         runBootRecoveryIfRequested();
         lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
         handler.postDelayed(hostHealthWatchdog, HOST_HEALTH_INTERVAL_MS);
