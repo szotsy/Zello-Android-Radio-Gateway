@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          APP_VERSION="$(sed -n 's/.*VERSION_NAME = "\\([^"]*\\)".*/\\1/p' app/src/main/java/com/videotourzala/zellogateway/AppVersion.java)"
+          APP_VERSION="$(grep -oE 'VERSION_NAME[[:space:]]*=[[:space:]]*"[^"]+"' app/src/main/java/com/videotourzala/zellogateway/AppVersion.java | head -n 1 | cut -d '"' -f 2)"
           [[ "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Invalid app version: $APP_VERSION"; exit 1; }
           if gh release view "$APP_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Existing $APP_VERSION release found; this run will update its APK and release notes."
