@@ -1,6 +1,7 @@
 package com.videotourzala.zellogateway.bleengine;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
@@ -215,6 +216,7 @@ public final class Ch9143BleUartEngine {
         }
     }
 
+    @SuppressLint("MissingPermission")
     public void stopScan() {
         if (!scanning) return;
         try {
