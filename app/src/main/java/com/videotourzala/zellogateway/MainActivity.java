@@ -135,6 +135,8 @@ public class MainActivity extends Activity {
     private TextView adapterNameView;
     private TextView rogerBadge;
     private boolean rogerEnabled;
+    private static final String PREF_TRILLA_VOLUME_PERCENT = "trilla_volume_percent";
+    private int trillaVolumePercent = 100;
     private int selectedRogerTone;
     private static final int REQUEST_IMPORT_CUSTOM_ROGER = 6107;
     private static final long MAX_CUSTOM_ROGER_BYTES = 1024L * 1024L;
@@ -995,6 +997,7 @@ public class MainActivity extends Activity {
             if (restoredBleRts != null) rts = restoredBleRts ? !rtsActiveLow : rtsActiveLow;
         }
         rogerEnabled = gatewayPrefs.getBoolean("roger_enabled", true);
+        trillaVolumePercent = Math.max(0, Math.min(100, gatewayPrefs.getInt(PREF_TRILLA_VOLUME_PERCENT, 100)));
         selectedRogerTone = Math.max(0, Math.min(5, gatewayPrefs.getInt("roger_tone", 1)));
         radioToZelloConfirmEnabled = gatewayPrefs.getBoolean("radio_to_zello_confirm_enabled", false);
         radioToZelloConfirmTone = Math.max(0, Math.min(5, gatewayPrefs.getInt("radio_to_zello_confirm_tone", 1)));
@@ -2707,7 +2710,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
             track.write(pcm, 0, pcm.length);
             if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-            track.setVolume(1.0f);
+            track.setVolume(getTrillaVolume());
             track.play();
             long deadline = android.os.SystemClock.elapsedRealtime()
                     + pcm.length * 1000L / ROGER_SAMPLE_RATE + 1500L;
@@ -4200,6 +4203,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         return "{"
                 + "\"rogerEnabled\":" + rogerEnabled + ","
                 + "\"rogerTone\":" + selectedRogerTone + ","
+                + "\"trillaVolumePercent\":" + trillaVolumePercent + ","
                 + "\"customRogerAvailable\":" + new java.io.File(getFilesDir(), CUSTOM_ROGER_FILE).isFile() + ","
                 + "\"customRogerName\":\"" + remoteJsonEscape(getCustomRogerWavName()) + "\","
                 + "\"radioToZelloConfirmEnabled\":" + gatewayPrefs.getBoolean("radio_to_zello_confirm_enabled", false) + ","
@@ -4264,6 +4268,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             if (papagajAudioEngine != null) papagajAudioEngine.setVoxReleaseMs(delay);
             logDiagnostic("REMOTE-VOX", "VOX timeout távolról: " + delay + " ms.");
             return "VOX timeout mentve: " + delay + " ms";
+        }
+        if ("trillaVolumePercent".equals(key)) {
+            int percent; try { percent = Integer.parseInt(value); } catch (Exception e) { return "Érvénytelen trilla-hangerő."; }
+            if (percent < 0 || percent > 100) return "A trilla-hangerő 0–100% között állítható.";
+            setTrillaVolumePercent(percent); return "Trilla-hangerő mentve: " + percent + "%.";
         }
         if ("rogerEnabled".equals(key)) {
             boolean on = "true".equalsIgnoreCase(value) || "1".equals(value);
@@ -6422,7 +6431,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
                 if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                track.setVolume(1f); track.play();
+                track.setVolume(getTrillaVolume()); track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
             } catch (Exception e) { logDiagnostic("RÁDIÓ→ZELLO", "Előhallgatási hiba: " + e.getMessage()); }
             finally {
@@ -6431,6 +6440,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             }
         }, "OG-Radio-Zello-Confirm-Preview").start();
     }
+
+    private float getTrillaVolume() { return Math.max(0, Math.min(100, trillaVolumePercent)) / 100f; }
+    private void setTrillaVolumePercent(int percent) { trillaVolumePercent = Math.max(0, Math.min(100, percent)); gatewayPrefs.edit().putInt(PREF_TRILLA_VOLUME_PERCENT, trillaVolumePercent).apply(); logDiagnostic("TRILLA", "Roger és adásvégi hangok hangereje: " + trillaVolumePercent + "%. "); }
 
     private void showRogerDialog() {
         if (!(isUartModeActive() || papagajModeActive)) return;
@@ -6444,6 +6456,18 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 new int[]{Color.rgb(65, 190, 105), Color.rgb(180, 180, 180)}));
         enabled.setChecked(rogerEnabled);
         panel.addView(enabled);
+        TextView trillaVolumeLabel = new TextView(this);
+        trillaVolumeLabel.setText(tr("Trilla hangerő") + ": " + trillaVolumePercent + "%");
+        trillaVolumeLabel.setTextColor(Color.WHITE);
+        trillaVolumeLabel.setPadding(0, dp(12), 0, 0);
+        panel.addView(trillaVolumeLabel);
+        SeekBar trillaVolumeSeek = new SeekBar(this);
+        trillaVolumeSeek.setMax(100); trillaVolumeSeek.setProgress(trillaVolumePercent); panel.addView(trillaVolumeSeek);
+        trillaVolumeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) { trillaVolumeLabel.setText(tr("Trilla hangerő") + ": " + progress + "%"); if (fromUser) setTrillaVolumePercent(progress); }
+            @Override public void onStartTrackingTouch(SeekBar bar) { }
+            @Override public void onStopTrackingTouch(SeekBar bar) { }
+        });
         RadioGroup choices = new RadioGroup(this);
         choices.setOrientation(RadioGroup.VERTICAL);
         RadioButton[] radios = new RadioButton[ROGER_TONE_NAMES.length];
@@ -6649,7 +6673,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
                 if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                track.setVolume(1.0f);
+                track.setVolume(getTrillaVolume());
                 track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 50L);
             } catch (Exception e) {
@@ -6690,7 +6714,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(Math.max(min, pcm.length * 2)).build();
                 track.write(pcm, 0, pcm.length);
                 if (playbackMonitor != null) playbackMonitor.setIgnoredAudioSessionId(track.getAudioSessionId());
-                track.setVolume(1.0f);
+                track.setVolume(getTrillaVolume());
                 track.play();
                 long durationMs = pcm.length * 1000L / ROGER_SAMPLE_RATE;
                 Thread.sleep(durationMs + 35L);
@@ -8293,7 +8317,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     throw new IllegalStateException("RTS UI-thread transition timed out");
                 }
                 Thread.sleep(250L);
-                track.setVolume(1f); track.play();
+                track.setVolume(getTrillaVolume()); track.play();
                 Thread.sleep(pcm.length * 1000L / ROGER_SAMPLE_RATE + 40L);
                 Thread.sleep(250L);
             } catch (Exception e) { logDiagnostic("RÁDIÓ→ZELLO", "Visszajelző hang lejátszási hiba: " + e.getMessage()); }
