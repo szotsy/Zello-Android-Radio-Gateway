@@ -15,6 +15,8 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
 
+import java.util.UUID;
+
 /** Keeps the gateway process at foreground-service priority while the UI is backgrounded. */
 public class GatewayKeepAliveService extends Service {
     public static volatile boolean isServiceActive = false;
@@ -33,6 +35,7 @@ public class GatewayKeepAliveService extends Service {
     private final LocalBinder binder = new LocalBinder();
     private GatewayRadioController radioController;
     private DiagnosticLogger radioLogger;
+    private final String serviceInstanceId = UUID.randomUUID().toString();
     private boolean foregroundStarted;
 
     public final class LocalBinder extends Binder {
@@ -274,7 +277,9 @@ public class GatewayKeepAliveService extends Service {
         // CONNECTED_DEVICE here breaks VOX Papagaj when no USB device is used.
         getSharedPreferences("orfeusz_gateway", MODE_PRIVATE).edit()
                 .putBoolean("radio_tx_active", false).apply();
-        radioLogger = new DiagnosticLogger(this);
+        radioLogger = new DiagnosticLogger(this, serviceInstanceId);
+        logRadioDiagnostic("SERVICE-LIFECYCLE", "onCreate; service=" + serviceInstanceId
+                + "; startedAtElapsed=" + startedAtElapsed);
         scheduledStandbyActive = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE)
                 .getBoolean("gateway_schedule_standby", false);
         if (getSharedPreferences("orfeusz_gateway", MODE_PRIVATE)
@@ -285,6 +290,7 @@ public class GatewayKeepAliveService extends Service {
         }
         radioController = new GatewayRadioController(this, this::ensureRadioForeground);
         radioController.start();
+        logRadioDiagnostic("SERVICE-LIFECYCLE", "Rádióvezérlő létrehozva és elindítva.");
         handler.post(checkGatewaySchedule);
     }
 
@@ -465,6 +471,9 @@ public class GatewayKeepAliveService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        logRadioDiagnostic("SERVICE-LIFECYCLE", "onStartCommand; service=" + serviceInstanceId
+                + "; action=" + (intent == null ? "(null)" : intent.getAction())
+                + "; flags=" + flags + "; startId=" + startId);
         createChannel();
         android.content.SharedPreferences prefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
         String action = intent != null ? intent.getAction() : null;
@@ -551,6 +560,7 @@ public class GatewayKeepAliveService extends Service {
     }
 
     @Override public void onDestroy() {
+        logRadioDiagnostic("SERVICE-LIFECYCLE", "onDestroy; service=" + serviceInstanceId);
         setZelloPtt(false, "Foreground service leállítása");
         if (radioController != null) {
             radioController.stop();
