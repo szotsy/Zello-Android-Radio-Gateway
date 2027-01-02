@@ -359,7 +359,7 @@ public final class PapagajAudioEngine {
                 phaseCos = nextCos;
             }
             // Projection energy of a sinusoid divided by total frame energy.
-            double pilotFraction = 2.0 * (real * real + imaginary * imaginary) / totalEnergy;
+            double pilotFraction = 2.0 * (real * real + imaginary * imaginary) / (count * totalEnergy);
             if (pilotFraction >= VOX_PILOT_MIN_POWER_FRACTION) return true;
         }
         return false;
@@ -449,7 +449,7 @@ public final class PapagajAudioEngine {
             // Keep the radio keyed for the complete sequence: opening Roger,
             // stored audio, queued TTS acknowledgement, closing Roger.
             listener.onPttRequest(true);
-            // In VOX mode this callback starts the 10 kHz pilot. Give the radio
+            // In VOX mode this callback starts the 5 kHz pilot. Give the radio
             // 50 ms to open its VOX before any Roger tone or stored speech.
             if (voxMonitoring) Thread.sleep(50L);
             if (repeaterEnabled) listener.onRogerRequested();
