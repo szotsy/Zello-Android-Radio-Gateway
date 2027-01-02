@@ -2314,7 +2314,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         } catch (Exception e) {
             logDiagnostic("PAPAGAJ-POWER", "Papagáj CPU-ébrentartás nem indult: " + e.getMessage());
         }
-        papagajAudioEngine = new PapagajAudioEngine(new PapagajAudioEngine.Listener() {
+        papagajAudioEngine = new PapagajAudioEngine(this, new PapagajAudioEngine.Listener() {
             @Override public void onPttRequest(boolean transmit) {
                 setPapagajPtt(transmit);
             }
