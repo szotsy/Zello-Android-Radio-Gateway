@@ -8590,14 +8590,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         gatewayShuttingDown = true;
 
         // Stop future reconnect/poll work first.
-        // USB supervision must outlive the Activity while the gateway foreground
-        // service is active. The callbacks retain this controller instance so
-        // CTS recovery and USB reconnect checks continue with the screen closed.
-        // Explicit gateway shutdown still removes them.
-        if (gatewayShuttingDown || !GatewayKeepAliveService.isServiceActive) {
-            handler.removeCallbacks(usbReconnectWatchdog);
-            handler.removeCallbacks(hostHealthWatchdog);
-        }
+        handler.removeCallbacks(usbReconnectWatchdog);
+        handler.removeCallbacks(hostHealthWatchdog);
         handler.removeCallbacks(hostPingRelease);
         handler.removeCallbacks(releasePlaybackRts);
         stopCtsPolling();
@@ -8837,11 +8831,13 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (weatherTts != null) { weatherTts.stop(); weatherTts.shutdown(); weatherTts = null; }
         if (weatherEngine != null) { weatherEngine.shutdown(); weatherEngine = null; }
         handler.removeCallbacks(uptimeTicker);
-        // Do not tear down USB/PTT/audio monitoring when the UI is dismissed.
-        // The foreground service keeps this process alive; explicit safe shutdown
-        // is provided by Android's service stop action in a later maintenance build.
-        handler.removeCallbacks(usbReconnectWatchdog);
-        handler.removeCallbacks(hostHealthWatchdog);
+        // Keep USB supervision alive while the gateway foreground service runs,
+        // even when Android destroys the UI Activity. Explicit gateway shutdown
+        // removes these callbacks in stopGatewayAndExit().
+        if (!GatewayKeepAliveService.isServiceActive) {
+            handler.removeCallbacks(usbReconnectWatchdog);
+            handler.removeCallbacks(hostHealthWatchdog);
+        }
         // Keep an already running 500 ms Host Ping release alive across Activity recreation.
         if (!hostPingActive) handler.removeCallbacks(hostPingRelease);
         if (audioManager != null && voxHeadsetDeviceCallback != null && Build.VERSION.SDK_INT >= 23) {
