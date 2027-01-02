@@ -381,7 +381,7 @@ public final class Ch9143BleUartEngine {
                 latestRssi = rssi;
                 main.postDelayed(() -> {
                     if (connected && gatt == source) {
-                        try { source.readRemoteRssi(); } catch (Exception ignored) { }
+                        try { source.readRemoteRssi(); } catch (SecurityException ignored) { } catch (Exception ignored) { }
                     }
                 }, 5000L);
             }
@@ -466,7 +466,7 @@ public final class Ch9143BleUartEngine {
             connected = true;
             ctsAsserted = false;
             main.removeCallbacks(connectionTimeout);
-            try { source.readRemoteRssi(); } catch (Exception ignored) { }
+            try { source.readRemoteRssi(); } catch (SecurityException ignored) { } catch (Exception ignored) { }
             String name = "CH914x BLE-UART";
             try {
                 if (source.getDevice().getName() != null) name = source.getDevice().getName();
