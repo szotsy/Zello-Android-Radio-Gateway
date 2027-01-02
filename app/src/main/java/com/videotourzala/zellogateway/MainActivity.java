@@ -20,10 +20,11 @@ import android.content.pm.PackageManager;
 import android.os.Process;
 import android.os.SystemClock;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.ServiceConnection;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -81,18 +82,40 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.os.Environment;
 
-import com.hoho.android.usbserial.driver.UsbSerialPort;
-import com.hoho.android.usbserial.driver.UsbSerialProber;
-import com.hoho.android.usbserial.driver.UsbSerialDriver;
-import com.videotourzala.zellogateway.usbengine.UsbUartEngine;
-import com.videotourzala.zellogateway.usbengine.UsbUartAdapterBackend;
-import com.videotourzala.zellogateway.bleengine.Ch9143BleUartEngine;
 import android.bluetooth.BluetoothDevice;
 
 public class MainActivity extends Activity {
-    private static final String ACTION_USB_PERMISSION =
-            "com.videotourzala.zellogateway.USB_PERMISSION";
-    private UsbManager usbManager;
+    private GatewayKeepAliveService radioService;
+    private boolean radioServiceBound = false;
+    private final ServiceConnection radioServiceConnection = new ServiceConnection() {
+        @Override public void onServiceConnected(ComponentName name, android.os.IBinder binder) {
+            GatewayKeepAliveService.LocalBinder local = (GatewayKeepAliveService.LocalBinder) binder;
+            radioService = local.getService();
+            radioService.setRadioListener(createRadioListener());
+            GatewayRadioController controller = radioService.getRadioController();
+            if (controller != null) {
+                activeAdapterName = controller.getActiveAdapterName();
+                usbConnectCount = controller.getUsbConnectCount();
+                usbDisconnectCount = controller.getUsbDisconnectCount();
+                usbErrorCount = controller.getUsbErrorCount();
+                lastUsbEvent = controller.getLastUsbEvent();
+                Boolean restoredRts = controller.getEffectiveBleTransmit();
+                if (restoredRts != null) rts = restoredRts ? !rtsActiveLow : rtsActiveLow;
+                if (controller.isUsbConnected()) startFtdiUptime();
+                updateAdapterBadgeFromUsbList();
+                enableButtons(controller.hasConnectedAdapter());
+                updateButtons();
+                controller.setCtsPollingEnabled(!isVoxHoldEnabled());
+                radioService.refreshUsbRadio();
+            }
+        }
+        @Override public void onServiceDisconnected(ComponentName name) {
+            radioService = null;
+            radioServiceBound = false;
+            enableButtons(false);
+            updateButtons();
+        }
+    };
     private VoxHoldToneEngine voxHoldToneEngine;
     private CheckBox voxHoldEnabledCheck;
     private SeekBar voxHoldVolumeSeek;
@@ -109,21 +132,12 @@ public class MainActivity extends Activity {
     private boolean radioCtsReceiveWasActive = false;
     private int radioToZelloConfirmTone = 1;
     private boolean voxToggleDialogInProgress = false;
-    private UsbSerialPort port;
-    private UsbUartEngine usbUartEngine;
-    private static volatile Ch9143BleUartEngine bleUartEngine;
-    private RadioAdapterController radioAdapterController;
     private final java.util.LinkedHashMap<String, BluetoothDevice> bleFoundDevices = new java.util.LinkedHashMap<>();
     private static final int REQUEST_BLE_PERMISSIONS = 7301;
     private boolean bleScanPendingAfterPermission = false;
     private boolean blePermissionRequestedFromGuide = false;
     private boolean bleScanPendingAfterSettings = false;
-    private long bleScanGeneration = 0L;
-    private volatile UsbUartAdapterBackend activeUartBackend;
-    private volatile android.hardware.usb.UsbDevice activeUsbDevice;
-    private android.hardware.usb.UsbDeviceConnection usbConnection;
-    private int selectedPortNumber = 0;
-    private static final int VID_WCH = 0x1A86;
+    private long bleScanGeneration = 0L;    private static final int VID_WCH = 0x1A86;
     private static final int PID_CH340G = 0x7523;
     private static final int VID_SILABS = 0x10C4;
     private static final int PID_CP2102 = 0xEA60;
@@ -275,9 +289,6 @@ public class MainActivity extends Activity {
             }
         }
     };
-    private final Object portLock = new Object();
-    private ScheduledExecutorService pollExecutor;
-    private ScheduledFuture<?> pollFuture;
     private volatile boolean receiveOnHigh = true;
     private volatile boolean rtsActiveLow = true;
     private android.content.SharedPreferences gatewayPrefs;
@@ -439,9 +450,6 @@ public class MainActivity extends Activity {
     private boolean rogerTriggeredForPlayback = false;
     private boolean gatewayShuttingDown = false;
     // A rövid csatlakoztatáskori modemvonal-átmenet elfogadott; nem indít USB-helyreállítást.
-    private static final long USB_POST_CONNECT_SETTLE_MS = 1000L;
-    private boolean usbPermissionPending = false;
-    private boolean usbReceiverRegistered = false;
     private static final int REQUEST_GATEWAY_NOTIFICATION_PERMISSION = 8202;
     private boolean permissionGuideActive = false;
     private int permissionGuideResumeStep = -1;
@@ -466,30 +474,6 @@ public class MainActivity extends Activity {
     private String lastUsbEvent = "Még nem történt USB-esemény";
     private String lastRtsEvent = "Még nem történt RTS-esemény";
     private String lastPlaybackEvent = "Még nem történt hangesemény";
-    private final Runnable usbReconnectWatchdog = new Runnable() {
-        @Override public void run() {
-            if (port == null && !usbPermissionPending) refreshUsb();
-            handler.postDelayed(this, 2000L);
-        }
-    };
-    private final BroadcastReceiver usbConnectionReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) {
-            String action = intent.getAction();
-            if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
-                android.hardware.usb.UsbDevice detached = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
-                if (isSupportedRadioAdapter(detached)) {
-                    handleFtdiDetached();
-                } else {
-                    updateAdapterBadgeFromUsbList();
-                }
-                handler.postDelayed(() -> refreshUsb(), 300L);
-            } else if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
-                usbPermissionPending = false;
-                updateAdapterBadgeFromUsbList();
-                handler.postDelayed(() -> refreshUsb(), 400L);
-            }
-        }
-    };
     // Independent fallback: Zello MESSAGE_STATE is authoritative when the
     // platform AudioPlaybackCallback fails to report the end of playback.
     private final Runnable releasePlaybackRts = () -> {
@@ -549,60 +533,11 @@ public class MainActivity extends Activity {
     }
 
     private void startCtsPolling() {
-        stopCtsPolling();
-        if (isVoxHoldEnabled()) {
-            logDiagnostic("VOX-HOLD", "CTS-figyelés kihagyva: VOX módban a Zello saját VOX-a kezeli a rádió → Zello irányt.");
-            return;
-        }
-        if (isBleRadioActive()) {
-            logDiagnostic("CTS", "USB CTS-polling szünetel: a csatlakoztatott BLE-UART saját CTS-értesítése az aktív.");
-            return;
-        }
-        pollExecutor = Executors.newSingleThreadScheduledExecutor();
-        pollFuture = pollExecutor.scheduleAtFixedRate(() -> {
-            try {
-                final boolean ctsLevel;
-                synchronized (portLock) {
-                    if (isBleRadioActive() || port == null || usbConnection == null || activeUartBackend == null) return;
-                    // CTS is an RX input. Do not poll the modem-status line while
-                    // the radio is keyed by RTS; some USB-UART bridges report
-                    // transient modem-status failures during TX, which must not
-                    // trigger USB recovery or interfere with PTT release.
-                    if ((rts != rtsActiveLow) || playbackPttActive) return;
-                    ctsLevel = usbUartEngine.readCts(activeUartBackend, port);
-                }
-                handler.post(() -> handleCtsSample(ctsLevel, false));
-            } catch (Exception e) {
-                final String error = e.getClass().getSimpleName() + ": " + e.getMessage();
-                handler.post(() -> {
-                    if (isBleRadioActive()) return;
-                    if (!error.equals(lastCtsError)) {
-                        usbErrorCount++;
-                        logDiagnostic("USB-HIBA", error);
-                    }
-                    lastCtsError = error;
-                    consecutiveCtsErrors++;
-                    if (consecutiveCtsErrors >= USB_RECOVERY_ERROR_THRESHOLD) {
-                        requestUsbRecovery("Egymás utáni CTS-olvasási hibák: " + consecutiveCtsErrors);
-                    }
-                    receiveDetected = false;
-                    releaseZelloPttIfNeeded();
-                    ctsStatus.setText(tr("● CTS OLVASÁSI HIBA – VÁRAKOZÁS"));
-                    ctsStatus.setTextColor(Color.rgb(255, 190, 95));
-                    setStatusPanelBackground(ctsStatus, Color.rgb(67, 48, 25), Color.rgb(190, 125, 45));
-                    modemStatus.setText("CTS olvasási hiba; nincs automatikus USB Engine-helyreállítás.\\n" + error);
-                    logDiagnostic("CTS", "CTS-olvasási hiba naplózva; automatikus USB-helyreállítás nincs engedélyezve.");
-                });
-            }
-        }, 0, CTS_POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        GatewayRadioController controller = getRadioController();
+        if (controller != null) controller.setCtsPollingEnabled(!isVoxHoldEnabled());
     }
 
     private String lastCtsError = "";
-    private int consecutiveCtsErrors = 0;
-    private boolean usbRecoveryRunning = false;
-    private long lastUsbRecoveryElapsed = 0L;
-    private static final int USB_RECOVERY_ERROR_THRESHOLD = 3;
-    private static final long USB_RECOVERY_COOLDOWN_MS = 10000L;
     private static final long HOST_HEALTH_INTERVAL_MS = 10000L;
     private static final long HOST_PING_INTERVAL_MS = 60L * 60L * 1000L;
     private static final long ANNOUNCEMENT_RETRY_INTERVAL_MS = 60L * 1000L;
@@ -706,19 +641,6 @@ public class MainActivity extends Activity {
     private final Runnable hostHealthWatchdog = new Runnable() {
         @Override public void run() {
             if (gatewayShuttingDown) return;
-            if (!isBleRadioActive() && port != null && activeUsbDevice != null && usbManager != null) {
-                boolean androidStillSeesDevice = false;
-                for (android.hardware.usb.UsbDevice device : usbManager.getDeviceList().values()) {
-                    if (device.getDeviceId() == activeUsbDevice.getDeviceId()) {
-                        androidStillSeesDevice = true;
-                        break;
-                    }
-                }
-                if (!androidStillSeesDevice) {
-                    logDiagnostic("USB-HOST", "Az Android USB-eszközlistájából eltűnt az aktív adapter.");
-                    requestUsbRecovery("Az Android USB-eszközlistája már nem tartalmazza az aktív adaptert");
-                }
-            }
             maybeRunHostPing();
             handler.postDelayed(this, HOST_HEALTH_INTERVAL_MS);
         }
@@ -732,7 +654,6 @@ public class MainActivity extends Activity {
 
         boolean changed = false;
         lastCtsError = "";
-        consecutiveCtsErrors = 0;
 
         // PTT interlock: while the radio is being keyed by Zello (RTS LOW),
         // ignore CTS transitions. Track the live level as a fresh baseline so
@@ -812,85 +733,141 @@ public class MainActivity extends Activity {
     }
 
     private void stopCtsPolling() {
-        if (pollFuture != null) {
-            pollFuture.cancel(true);
-            pollFuture = null;
-        }
-        if (pollExecutor != null) {
-            pollExecutor.shutdownNow();
-            pollExecutor = null;
+        GatewayRadioController controller = getRadioController();
+        if (controller != null) controller.stopCtsPolling();
+    }
+
+    private GatewayRadioController getRadioController() {
+        return radioService == null ? null : radioService.getRadioController();
+    }
+
+    private void startAndBindRadioService() {
+        try {
+            Intent service = new Intent(this, GatewayKeepAliveService.class);
+            service.setAction(GatewayKeepAliveService.ACTION_RADIO_CONTROLLER_INIT);
+            startService(service);
+            radioServiceBound = bindService(service, radioServiceConnection, Context.BIND_AUTO_CREATE);
+            if (!radioServiceBound) logDiagnostic("RÁDIÓ-SZOLGÁLTATÁS", "A rádiószolgáltatáshoz kapcsolódás sikertelen.");
+        } catch (Exception e) {
+            logDiagnostic("RÁDIÓ-SZOLGÁLTATÁS-HIBA", "A rádiószolgáltatás indítása sikertelen: " + e.getMessage());
         }
     }
 
-    private final BroadcastReceiver permissionReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context context, Intent intent) {
-            if (ACTION_USB_PERMISSION.equals(intent.getAction())) {
-                if (intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
-                    usbPermissionPending = false;
-                    refreshUsb();
-                } else {
-                    setStatus(tr("USB-engedély megtagadva"));
-                    updateButtons();
-                }
+    private GatewayRadioController.Listener createRadioListener() {
+        return new GatewayRadioController.Listener() {
+            @Override public void onLog(String category, String message) {
+                appendServiceDiagnostic(category, message);
             }
-        }
-    };
-
-    private Ch9143BleUartEngine.Listener createBleUartListener() {
-        return new Ch9143BleUartEngine.Listener() {
-            @Override public void onDeviceFound(BluetoothDevice device, String name, int rssi) {
+            @Override public void onAdapterChanged() {
+                GatewayRadioController controller = getRadioController();
+                if (controller == null) return;
+                activeAdapterName = controller.getActiveAdapterName();
+                usbConnectCount = controller.getUsbConnectCount();
+                usbDisconnectCount = controller.getUsbDisconnectCount();
+                usbErrorCount = controller.getUsbErrorCount();
+                lastUsbEvent = controller.getLastUsbEvent();
+                updateAdapterBadgeFromUsbList();
+                enableButtons(controller.hasConnectedAdapter());
+                updateButtons();
+            }
+            @Override public void onUsbConnected(String name, android.hardware.usb.UsbDevice device) {
+                activeAdapterName = name;
+                GatewayRadioController controller = getRadioController();
+                if (controller != null) {
+                    usbConnectCount = controller.getUsbConnectCount();
+                    lastUsbEvent = controller.getLastUsbEvent();
+                }
+                startFtdiUptime();
+                ctsBaselineSet = false;
+                ctsEdgeSeen = false;
+                previousCts = null;
+                pendingCts = null;
+                pendingCtsSinceMs = 0L;
+                receiveDetected = false;
+                if (ctsStatus != null) ctsStatus.setText(activeAdapterName + " CTS állapot: stabilizálás...\nRádióvétel: --");
+                updateAdapterBadge(activeAdapterName, true);
+                setStatus(tr("Interfész csatlakoztatva."));
+                enableButtons(true);
+                updateButtons();
+            }
+            @Override public void onUsbDisconnected(String name, boolean bleStillConnected) {
+                stopFtdiUptime();
+                GatewayRadioController controller = getRadioController();
+                if (controller != null) {
+                    usbDisconnectCount = controller.getUsbDisconnectCount();
+                    lastUsbEvent = controller.getLastUsbEvent();
+                }
+                stopCtsPolling();
+                ctsBaselineSet = false;
+                previousCts = null;
+                pendingCts = null;
+                receiveDetected = false;
+                if (bleStillConnected) {
+                    activeAdapterName = controller == null ? "CH914x BLE" : controller.getActiveAdapterName();
+                    updateAdapterBadge(activeAdapterName, true);
+                    setStatus("BLE-UART csatlakoztatva");
+                    enableButtons(true);
+                } else {
+                    activeAdapterName = "NINCS ADAPTER";
+                    releaseZelloPttIfNeeded();
+                    handler.removeCallbacks(releasePlaybackRts);
+                    playbackGeneration++;
+                    scheduledReleaseGeneration = -1L;
+                    playbackPttActive = false;
+                    activePlaybackConfigurations = 0;
+                    rts = rtsActiveLow;
+                    updateAdapterBadge("NINCS ADAPTER", false);
+                    setStatus(tr("NINCS KAPCSOLAT"));
+                    enableButtons(false);
+                }
+                updateButtons();
+            }
+            @Override public void onCtsSample(boolean asserted, boolean fromBle) {
+                handleCtsSample(asserted, fromBle);
+            }
+            @Override public void onCtsError(String error, int consecutiveErrors) {
+                if (!error.equals(lastCtsError)) {
+                    lastCtsError = error;
+                    GatewayRadioController controller = getRadioController();
+                    usbErrorCount = controller == null ? usbErrorCount + 1 : controller.getUsbErrorCount();
+                    logDiagnostic("CTS-HIBA", "CTS-olvasási hiba (" + consecutiveErrors + "): " + error);
+                }
+                receiveDetected = false;
+                releaseZelloPttIfNeeded();
+                if (ctsStatus != null) {
+                    ctsStatus.setText(tr("● CTS OLVASÁSI HIBA – HELYREÁLLÍTÁS"));
+                    ctsStatus.setTextColor(Color.rgb(255, 190, 95));
+                    setStatusPanelBackground(ctsStatus, Color.rgb(67, 48, 25), Color.rgb(190, 125, 45));
+                }
+                if (modemStatus != null) modemStatus.setText("CTS olvasási hiba; a háttérszolgáltatás USB-helyreállítást indít.\n" + error);
+            }
+            @Override public void onBleDeviceFound(BluetoothDevice device, String name, int rssi) {
                 String key;
                 try { key = device.getAddress(); } catch (SecurityException e) { return; }
-                if (!bleFoundDevices.containsKey(key)) {
-                    bleFoundDevices.put(key, device);
-                    logDiagnostic("BLE-UART", "CH914x adapter megtalálva: " + name + " (" + rssi + " dBm)");
-                }
+                if (!bleFoundDevices.containsKey(key)) bleFoundDevices.put(key, device);
             }
-            @Override public void onConnected(String name) {
+            @Override public void onBleConnected(String name) {
                 stopCtsPolling();
-                // If USB was already selected, release its RTS before transferring
-                // PTT ownership to the newly connected BLE adapter.
-                if (hasUsbRadioConnection()) {
-                    try {
-                        synchronized (portLock) {
-                            if (port != null && activeUartBackend != null)
-                                usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow);
-                        }
-                    } catch (Exception e) {
-                        logDiagnostic("USB-PTT-HIBA", "BLE-re váltáskor az USB RTS felengedése sikertelen: " + e.getMessage());
-                    }
-                }
-                try { sendRadioPtt(false, "BLE csatlakozás – induló vételi készenlét"); }
-                catch (Exception e) { logDiagnostic("BLE-RTS-HIBA", "A BLE adapter induló vételi állapota nem állítható be: " + e.getMessage()); }
                 ctsBaselineSet = false;
+                ctsEdgeSeen = false;
                 previousCts = null;
                 pendingCts = null;
                 receiveDetected = false;
                 activeAdapterName = name + " BLE";
                 updateAdapterBadge(activeAdapterName, true);
                 setStatus("BLE-UART csatlakoztatva: " + name);
-                logDiagnostic("BLE-UART", "BLE UART kapcsolat létrejött; minden rádiós PTT-funkció a BLE-adaptert használja. A USB-eszközfelismerés továbbra is aktív.");
-                ensureGatewayServiceForBle();
                 updateButtons();
             }
-            @Override public void onDisconnected(String reason) {
-                if (bleUartEngine == null || bleUartEngine.isConnected()) return;
+            @Override public void onBleDisconnected(String reason, boolean usbAvailable) {
                 ctsBaselineSet = false;
                 previousCts = null;
                 pendingCts = null;
                 receiveDetected = false;
-                logDiagnostic("BLE-UART", reason);
-                if (hasUsbRadioConnection()) {
-                    activeAdapterName = activeUartBackend.getProfile().getDisplayName();
+                if (usbAvailable) {
+                    GatewayRadioController controller = getRadioController();
+                    activeAdapterName = controller == null ? "USB-UART" : controller.getActiveAdapterName();
                     updateAdapterBadge(activeAdapterName, true);
-                    try { sendRadioPtt(false, "BLE leválás utáni USB-visszaállás"); }
-                    catch (Exception e) { logDiagnostic("USB-PTT-HIBA", "USB-visszaálláskor az RTS felengedése sikertelen: " + e.getMessage()); }
-                    if (!isVoxHoldEnabled() && !gatewayShuttingDown) startCtsPolling();
                 } else {
-                    // There is no fallback transport. Release the Zello side and
-                    // clear radio-TX timers so a lost BLE link cannot leave a
-                    // logical PTT session latched.
-                    receiveDetected = false;
                     releaseZelloPttIfNeeded();
                     handler.removeCallbacks(releasePlaybackRts);
                     handler.removeCallbacks(releasePlaybackRtsOnMessageIdle);
@@ -901,63 +878,41 @@ public class MainActivity extends Activity {
                     hostPingActive = false;
                     handler.removeCallbacks(hostPingRelease);
                     rts = rtsActiveLow;
+                    activeAdapterName = "NINCS ADAPTER";
                     updateAdapterBadgeFromUsbList();
-                    if (usbManager != null && !usbManager.getDeviceList().isEmpty()) {
-                        handler.postDelayed(() -> {
-                            if (!isBleRadioActive()) refreshUsb();
-                        }, 300L);
-                    }
                 }
                 updateButtons();
             }
-            @Override public void onSerialData(byte[] data) {
-                logDiagnostic("BLE-UART-RX", "BLE soros adat érkezett: " + data.length + " byte.");
+            @Override public void onBleRtsChanged(boolean transmit) {
+                if (!isBleRadioActive()) return;
+                boolean changed = rts != (transmit ? !rtsActiveLow : rtsActiveLow);
+                rts = transmit ? !rtsActiveLow : rtsActiveLow;
+                updateButtons();
+                if (changed) appendRtsEvent();
             }
-            @Override public void onCtsChanged(boolean asserted) {
-                handler.post(() -> handleCtsSample(asserted, true));
-            }
-            @Override public void onRtsChanged(boolean transmit) {
-                handler.post(() -> {
-                    if (!isBleRadioActive()) return;
-                    boolean changed = rts != (transmit ? !rtsActiveLow : rtsActiveLow);
-                    rts = transmit ? !rtsActiveLow : rtsActiveLow;
-                    updateButtons();
-                    if (changed) appendRtsEvent();
-                });
-            }
-            @Override public void onRtsWriteFailed(boolean transmit) {
-                handler.post(() -> {
-                    Boolean confirmed = bleUartEngine == null ? null : bleUartEngine.getConfirmedRtsTransmit();
-                    if (confirmed != null) {
-                        rts = confirmed ? !rtsActiveLow : rtsActiveLow;
-                    }
-                    logDiagnostic("BLE-RTS-HIBA", "A CH914x nem igazolta vissza a "
-                            + (transmit ? "TX" : "RX") + " RTS-állapotot; a kijelzett állapot az utolsó sikeres visszaigazolás marad.");
-                    updateButtons();
-                });
-            }
-            @Override public void onError(String message) {
-                logDiagnostic("BLE-UART-HIBA", message);
-                setStatus(message);
+            @Override public void onBleRtsWriteFailed(boolean transmit, Boolean confirmed) {
+                if (confirmed != null) rts = confirmed ? !rtsActiveLow : rtsActiveLow;
+                logDiagnostic("BLE-RTS-HIBA", "A CH914x nem igazolta vissza a "
+                        + (transmit ? "TX" : "RX") + " RTS-állapotot; a kijelzett állapot az utolsó sikeres visszaigazolás marad.");
+                updateButtons();
             }
         };
     }
 
-    private void ensureGatewayServiceForBle() {
-        if (GatewayKeepAliveService.isServiceActive) return;
-        try {
-            Intent service = new Intent(this, GatewayKeepAliveService.class);
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-            else startService(service);
-        } catch (Exception e) {
-            logDiagnostic("BLE-UART-SZOLGÁLTATÁS", "A BLE háttérszolgáltatás nem indítható: " + e.getMessage());
+    private void appendServiceDiagnostic(String category, String message) {
+        String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS",
+                java.util.Locale.getDefault()).format(new java.util.Date());
+        synchronized (diagnosticLog) {
+            diagnosticLog.add(0, stamp + " [" + category + "] " + message);
+            diagnosticLogEpochs.add(0, System.currentTimeMillis());
+            pruneDiagnosticLogLocked();
         }
     }
 
-    @Override public void onNewIntent(Intent intent) {
+        @Override public void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) {
+        if (android.hardware.usb.UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(intent.getAction())) {
             handler.postDelayed(() -> refreshUsb(), 400L);
         }
     }
@@ -965,23 +920,6 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         persistentLogger = new DiagnosticLogger(this);
-        usbUartEngine = new UsbUartEngine(this);
-        synchronized (MainActivity.class) {
-            if (bleUartEngine == null) {
-                // Defer listener registration until the shared controller exists.
-                bleUartEngine = new Ch9143BleUartEngine(this, null);
-            }
-        }
-        radioAdapterController = new RadioAdapterController(portLock,
-                new RadioAdapterController.UsbAccess() {
-                    @Override public UsbUartEngine getEngine() { return usbUartEngine; }
-                    @Override public UsbSerialPort getPort() { return port; }
-                    @Override public UsbUartAdapterBackend getBackend() { return activeUartBackend; }
-                    @Override public boolean isReady() {
-                        return port != null && usbConnection != null && activeUartBackend != null;
-                    }
-                }, bleUartEngine);
-        bleUartEngine.setListener(createBleUartListener());
         voxHoldToneEngine = new VoxHoldToneEngine();
         gatewayPrefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
         if (gatewayPrefs.getBoolean("remote_access_enabled", false)) ensureRemoteAccessServer();
@@ -992,10 +930,6 @@ public class MainActivity extends Activity {
         receiveOnHigh = gatewayPrefs.getBoolean("cts_active_high", true);
         voxHoldToneEngine.setVolumePercent(gatewayPrefs.getInt("vox_hold_volume_percent", 5));
         rtsActiveLow = gatewayPrefs.getBoolean("rts_active_low", true);
-        if (bleUartEngine != null && bleUartEngine.isConnected()) {
-            Boolean restoredBleRts = bleUartEngine.getEffectiveRtsTransmit();
-            if (restoredBleRts != null) rts = restoredBleRts ? !rtsActiveLow : rtsActiveLow;
-        }
         rogerEnabled = gatewayPrefs.getBoolean("roger_enabled", true);
         trillaVolumePercent = Math.max(0, Math.min(100, gatewayPrefs.getInt(PREF_TRILLA_VOLUME_PERCENT, 100)));
         selectedRogerTone = Math.max(0, Math.min(5, gatewayPrefs.getInt("roger_tone", 1)));
@@ -1006,15 +940,6 @@ public class MainActivity extends Activity {
         weatherEngine = new WeatherEngine();
         hourlyAnnouncementEnabled = gatewayPrefs.getBoolean(PREF_STATION_ID_ENABLED, false);
         weatherAnnouncementEnabled = gatewayPrefs.getBoolean("weather_enabled", false);
-        usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
-        // App-defined USB permission broadcasts must stay private. System-originated
-        // USB and DownloadManager broadcasts use exported receivers so OEM system
-        // components can deliver them consistently on Android 13+.
-        registerReceiverCompat(permissionReceiver, new IntentFilter(ACTION_USB_PERMISSION), false);
-        IntentFilter usbFilter = new IntentFilter();
-        usbFilter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
-        usbFilter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-        registerReceiverCompat(usbConnectionReceiver, usbFilter, true);
         registerReceiverCompat(updateDownloadReceiver,
                 new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), true);
         // Zello broadcasts MESSAGE_STATE from its legacy-compatible package action.
@@ -1023,16 +948,10 @@ public class MainActivity extends Activity {
                 new IntentFilter(ACTION_ZELLO_MESSAGE_STATE), true);
         registerReceiverCompat(gatewayScheduleReceiver,
                 new IntentFilter(ACTION_GATEWAY_SCHEDULE_STATE), false);
-        usbReceiverRegistered = true;
         audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         registerVoxHeadsetDeviceCallback();
         buildUi();
-        if (isBleRadioActive()) {
-            activeAdapterName = "CH914x BLE";
-            updateAdapterBadge(activeAdapterName, true);
-            ensureGatewayServiceForBle();
-            updateButtons();
-        }
+        startAndBindRadioService();
         // Always start the first-run permission flow after the UI is ready.
         // Do not depend on the optional DND reminder or another dialog.
         handler.postDelayed(() -> {
@@ -1044,8 +963,6 @@ public class MainActivity extends Activity {
         logDiagnostic("INFO", "Orfeusz Gateway " + AppVersion.VERSION_NAME + " elindult.");
         installAudioDiagnostics();
         startPlaybackMonitoring();
-        refreshUsb();
-        handler.postDelayed(usbReconnectWatchdog, 2000L);
         lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
         handler.postDelayed(hostHealthWatchdog, HOST_HEALTH_INTERVAL_MS);
         if (gatewayPrefs.getBoolean(PREF_GATEWAY_SCHEDULE_STANDBY, false)) applyScheduledStandbyState(true);
@@ -4515,7 +4432,14 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     boolean batteryCharging = batteryPlugged != 0
                             || batteryStatus == android.os.BatteryManager.BATTERY_STATUS_CHARGING
                             || batteryStatus == android.os.BatteryManager.BATTERY_STATUS_FULL;
-                    boolean usb = port != null && usbConnection != null;
+                    GatewayRadioController radio = getRadioController();
+                    boolean usb = hasUsbRadioConnection();
+                    boolean bleConnected = isBleRadioActive();
+                    int bleRssi = radio == null ? -127 : radio.getBleRssi();
+                    int usbErrors = radio == null ? usbErrorCount : radio.getUsbErrorCount();
+                    int usbConnects = radio == null ? usbConnectCount : radio.getUsbConnectCount();
+                    int usbDisconnects = radio == null ? usbDisconnectCount : radio.getUsbDisconnectCount();
+                    String currentUsbEvent = radio == null ? lastUsbEvent : radio.getLastUsbEvent();
                     String deviceName = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL;
                     String networkTransport = "NINCS HÁLÓZAT";
                     String networkSignalLevel = "unknown";
@@ -4546,8 +4470,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                         lastRemoteNetworkSignalLog = networkLogState;
                         logDiagnostic("HÁLÓZAT", "Aktív kapuállomás-hálózat: " + networkTransport + "; jelerősség: " + networkSignalLabel + ".");
                     }
-                    boolean bleConnected = bleUartEngine != null && bleUartEngine.isConnected();
-                    int bleRssi = bleConnected ? bleUartEngine.getLatestRssi() : -127;
                     String bleSignalLevel = bleRssi == -127 ? "unknown" : (bleRssi >= -65 ? "strong" : (bleRssi >= -85 ? "medium" : "weak"));
                     String bleSignalLabel = "strong".equals(bleSignalLevel) ? "Erős" : ("medium".equals(bleSignalLevel) ? "Közepes" : ("weak".equals(bleSignalLevel) ? "Gyenge" : "Nem elérhető"));
                     String json = "{"
@@ -4564,7 +4486,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             + "\"usbConnected\":" + usb + ","
                             + "\"bleConnected\":" + bleConnected + ","
                             + "\"bleAdapterName\":\"" + remoteJsonEscape(bleConnected ? activeAdapterName : "") + "\","
-                            + "\"bleCts\":" + (bleConnected && bleUartEngine.isCtsAsserted()) + ","
+                            + "\"bleCts\":" + (radio != null && radio.isBleCtsAsserted()) + ","
                             + "\"bleRssi\":" + (bleConnected && bleRssi != -127 ? bleRssi : "null") + ","
                             + "\"bleSignalLevel\":\"" + bleSignalLevel + "\","
                             + "\"bleSignalLabel\":\"" + bleSignalLabel + "\","
@@ -4578,18 +4500,18 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             + "\"batteryCharging\":" + batteryCharging + ","
                             + "\"batteryPlugType\":" + batteryPlugged + ","
                             + "\"batteryStatus\":" + batteryStatus + ","
-                            + "\"usbErrors\":" + usbErrorCount + ","
-                            + "\"usbConnects\":" + usbConnectCount + ","
-                            + "\"usbDisconnects\":" + usbDisconnectCount + ","
+                            + "\"usbErrors\":" + usbErrors + ","
+                            + "\"usbConnects\":" + usbConnects + ","
+                            + "\"usbDisconnects\":" + usbDisconnects + ","
                             + "\"zelloMessageIn\":" + zelloMessageInActive + ","
                             + "\"zelloMessageOut\":" + zelloMessageOutActive + ","
                             + "\"weatherEnabled\":" + weatherAnnouncementEnabled + ","
                             + "\"stationIdEnabled\":" + hourlyAnnouncementEnabled + ","
                             + "\"rogerEnabled\":" + rogerEnabled + ","
                             + "\"rogerTone\":" + selectedRogerTone + ","
-                            + "\"usbLastEvent\":\"" + remoteJsonEscape(lastUsbEvent) + "\","
-                            + "\"uartBackend\":\"" + remoteJsonEscape(activeUartBackend == null ? "Nincs csatlakoztatva" : activeAdapterName) + "\","
-                            + "\"usbDevicePath\":\"" + remoteJsonEscape(activeUsbDevice == null ? "" : activeUsbDevice.getDeviceName()) + "\","
+                            + "\"usbLastEvent\":\"" + remoteJsonEscape(currentUsbEvent) + "\","
+                            + "\"uartBackend\":\"" + remoteJsonEscape((radio == null || !radio.hasUsbBackend()) ? "Nincs csatlakoztatva" : activeAdapterName) + "\","
+                            + "\"usbDevicePath\":\"" + remoteJsonEscape((radio == null || radio.getActiveUsbDevice() == null) ? "" : radio.getActiveUsbDevice().getDeviceName()) + "\","
                             + "\"ttsActive\":" + hourlyAnnouncementActive + ","
                             + "\"lastTtsEvent\":\"" + remoteJsonEscape(lastRemoteTtsEvent) + "\","
                             + "\"lastTtsEventAt\":" + lastRemoteTtsEventWallMs + ","
@@ -4686,12 +4608,14 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     }
                     if ("ble_restart".equals(command)) {
                         handler.post(() -> {
-                            if (bleUartEngine != null && bleUartEngine.isConnected()) {
+                            GatewayRadioController controller = getRadioController();
+                            if (controller != null && controller.isBleConnected()) {
                                 logDiagnostic("REMOTE", "Távoli BLE-UART újraindítási parancs érkezett.");
-                                bleUartEngine.restartConnection();
+                                controller.restartBleConnection();
                             }
                         });
-                        return bleUartEngine != null && bleUartEngine.isConnected()
+                        GatewayRadioController controller = getRadioController();
+                        return controller != null && controller.isBleConnected()
                                 ? "BLE-UART újracsatlakozás elindítva." : "Nincs aktív BLE-UART kapcsolat.";
                     }
                     if ("gateway_refresh".equals(command)) {
@@ -4735,25 +4659,17 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private void restartUsbFromRemote() {
-        if (gatewayShuttingDown) return;
-        try {
-            releaseZelloPttIfNeeded();
-            if (hasRadioAdapter()) {
-                try { setRtsFromPlayback(false, "Távoli USB újraindítás: rádió vételi készenlét"); }
-                catch (Exception ignored) { }
-            }
-            synchronized (portLock) {
-                try { if (port != null) port.close(); } catch (Exception ignored) { }
-                port = null;
-                try { if (usbConnection != null) usbConnection.close(); } catch (Exception ignored) { }
-                usbConnection = null;
-            }
-            updateButtons();
-            handler.postDelayed(this::refreshUsb, 500L);
-            logDiagnostic("REMOTE", "USB Engine távoli újraindítása végrehajtva.");
-        } catch (Exception e) {
-            logDiagnostic("REMOTE-HIBA", "USB újraindítás sikertelen: " + e.getMessage());
+        GatewayRadioController controller = getRadioController();
+        if (controller == null) {
+            logDiagnostic("REMOTE-HIBA", "Az USB-szolgáltatás még nem érhető el.");
+            return;
         }
+        releaseZelloPttIfNeeded();
+        try { if (hasRadioAdapter()) setRtsFromPlayback(false, "Távoli USB újraindítás: rádió vételi készenlét"); }
+        catch (Exception ignored) { }
+        controller.restartUsb();
+        updateButtons();
+        logDiagnostic("REMOTE", "USB Engine távoli újraindítása átadva a foreground service-nek.");
     }
 
     private RemoteAccessServer currentRemoteAccessServer() {
@@ -5606,8 +5522,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         out.append("Export időpontja: ").append(new java.text.SimpleDateFormat(
                 "yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date())).append("\n");
         out.append(tr("USB-adapter üzemidő: ")).append(getUptimeText()).append("\n");
-        out.append("USB-soros kapcsolat: ").append(port != null && usbConnection != null ? "CSATLAKOZTATVA" : "NINCS KAPCSOLAT").append("\n");
-        android.hardware.usb.UsbDevice reportDevice = activeUsbDevice;
+        GatewayRadioController radio = getRadioController();
+        out.append("USB-soros kapcsolat: ").append(hasUsbRadioConnection() ? "CSATLAKOZTATVA" : "NINCS KAPCSOLAT").append("\n");
+        android.hardware.usb.UsbDevice reportDevice = radio == null ? null : radio.getActiveUsbDevice();
         if (reportDevice != null) {
             out.append("USB-adapter: ").append(activeAdapterName).append("\n");
             out.append("USB VID:PID: ").append(String.format(java.util.Locale.US, "%04X:%04X",
@@ -5617,9 +5534,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             out.append("USB-adapter: ").append(activeAdapterName).append("\n");
             out.append("USB VID:PID: nincs aktív USB-kapcsolat\n");
         }
-        out.append("USB csatlakozások: ").append(usbConnectCount)
-                .append(" | leválasztások: ").append(usbDisconnectCount)
-                .append(" | kommunikációs hibák: ").append(usbErrorCount).append("\n");
+        out.append("USB csatlakozások: ").append(radio == null ? usbConnectCount : radio.getUsbConnectCount())
+                .append(" | leválasztások: ").append(radio == null ? usbDisconnectCount : radio.getUsbDisconnectCount())
+                .append(" | kommunikációs hibák: ").append(radio == null ? usbErrorCount : radio.getUsbErrorCount()).append("\n");
         out.append("CTS-szintváltások: ").append(changeCount)
                 .append(" | CTS aktív szint: ").append(receiveOnHigh ? "HIGH" : "LOW").append("\n");
         out.append("RTS aktív szint: ").append(rtsActiveLow ? "LOW" : "HIGH")
@@ -5664,7 +5581,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         summary.setTextColor(Color.rgb(220, 230, 240));
         summary.setTextSize(11);
         summary.setLineSpacing(0f, 0.92f);
-        summary.setText("USB: " + getUptimeText() + "  |  " + (port != null && usbConnection != null ? "KAPCSOLAT" : "NINCS KAPCSOLAT")
+        summary.setText("USB: " + getUptimeText() + "  |  " + (hasUsbRadioConnection() ? "KAPCSOLAT" : "NINCS KAPCSOLAT")
                 + "\nUSB: " + usbConnectCount + " csatl. / " + usbDisconnectCount + " lev. / " + usbErrorCount + " hiba"
                 + "  |  CTS: " + changeCount
                 + "\nRTS: " + rtsTxCount + " adás / " + rtsStandbyCount + " készenlét"
@@ -6222,32 +6139,29 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
     }
 
-    // Parameter means logical radio TX state, not the electrical RTS level.
+    // The foreground service is the single owner of USB and BLE transports.
     private boolean hasUsbRadioConnection() {
-        return port != null && usbConnection != null && activeUartBackend != null;
+        GatewayRadioController controller = getRadioController();
+        return controller != null && controller.isUsbConnected();
     }
 
     private boolean isBleRadioActive() {
-        return radioAdapterController != null
-                ? radioAdapterController.isBleActive()
-                : bleUartEngine != null && bleUartEngine.isConnected();
+        GatewayRadioController controller = getRadioController();
+        return controller != null && controller.isBleConnected();
     }
 
     private boolean hasRadioAdapter() {
-        return radioAdapterController != null
-                ? radioAdapterController.hasConnectedAdapter()
-                : hasUsbRadioConnection() || isBleRadioActive();
+        GatewayRadioController controller = getRadioController();
+        return controller != null && controller.hasConnectedAdapter();
     }
 
-    /** Single PTT dispatch point: BLE takes priority, otherwise the untouched USB engine is used. */
     private boolean sendRadioPtt(boolean transmit, String reason) throws Exception {
-        if (radioAdapterController == null) throw new IllegalStateException("A rádióadapter-vezérlő nem inicializált.");
-        boolean synchronous = radioAdapterController.setPtt(transmit, rtsActiveLow);
+        GatewayRadioController controller = getRadioController();
+        if (controller == null) throw new IllegalStateException("A rádió foreground service még nem kapcsolódott.");
+        boolean synchronous = controller.setPtt(transmit, rtsActiveLow);
         if (synchronous) {
             rts = transmit ? !rtsActiveLow : rtsActiveLow;
         } else {
-            // The BLE engine tracks both queued and confirmed RTS states;
-            // this survives Activity recreation and keeps rapid toggles ordered.
             logDiagnostic("BLE-RTS", "CH914x PTT-parancs GATT-nyugtára vár: "
                     + (transmit ? "TX" : "RX") + "; " + reason);
         }
@@ -6347,40 +6261,46 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private void startBleUartScan() {
-        if (bleUartEngine == null) return;
+        GatewayRadioController controller = getRadioController();
+        if (controller == null) {
+            Toast.makeText(this, "A rádiószolgáltatás még indul.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         bleFoundDevices.clear();
-        bleUartEngine.startScan();
-        if (!bleUartEngine.isScanning()) return;
+        controller.startBleScan();
+        if (!controller.isBleScanning()) return;
         final long generation = ++bleScanGeneration;
         new AlertDialog.Builder(this).setTitle("CH914x BLE-UART keresése")
                 .setMessage("Keresés folyamatban. A megtalált adapterek a keresés után választhatók ki.")
                 .setPositiveButton("Eszközlista", (d, w) -> {
                     ++bleScanGeneration;
-                    bleUartEngine.stopScan();
+                    controller.stopBleScan();
                     showFoundBleDevices();
                 })
                 .setNeutralButton("Keresés leállítása", (d, w) -> {
                     ++bleScanGeneration;
-                    bleUartEngine.stopScan();
+                    controller.stopBleScan();
                 })
                 .setNegativeButton("Mégse", (d, w) -> {
                     ++bleScanGeneration;
-                    bleUartEngine.stopScan();
+                    controller.stopBleScan();
                 }).show();
         handler.postDelayed(() -> {
-            if (generation == bleScanGeneration && bleUartEngine != null && bleUartEngine.isScanning()) {
-                bleUartEngine.stopScan();
+            GatewayRadioController current = getRadioController();
+            if (generation == bleScanGeneration && current != null && current.isBleScanning()) {
+                current.stopBleScan();
                 showFoundBleDevices();
             }
         }, 7000L);
     }
 
     private void showBleUartPicker() {
-        if (bleUartEngine == null) return;
-        if (bleUartEngine.isConnected()) {
+        GatewayRadioController controller = getRadioController();
+        if (controller == null) return;
+        if (controller.isBleConnected()) {
             new AlertDialog.Builder(this).setTitle("BLE-UART")
                     .setMessage("CH914x adapter csatlakoztatva.")
-                    .setPositiveButton("Leválasztás", (d, w) -> bleUartEngine.disconnect())
+                    .setPositiveButton("Leválasztás", (d, w) -> controller.disconnectBle())
                     .setNegativeButton("Bezárás", null).show();
             return;
         }
@@ -6401,7 +6321,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             labels[i] = name + "  •  " + device.getAddress();
         }
         new AlertDialog.Builder(this).setTitle("BLE-UART adapter kiválasztása")
-                .setItems(labels, (dialog, which) -> bleUartEngine.connect(devices.get(which)))
+                .setItems(labels, (dialog, which) -> {
+                    GatewayRadioController current = getRadioController();
+                    if (current != null) current.connectBle(devices.get(which));
+                })
                 .setNegativeButton("Mégse", null).show();
     }
 
@@ -6817,8 +6740,8 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
     }
 
     private boolean isSupportedRadioAdapter(android.hardware.usb.UsbDevice device) {
-        if (device == null) return false;
-        return usbUartEngine.findBackend(device.getVendorId(), device.getProductId()) != null;
+        GatewayRadioController controller = getRadioController();
+        return controller != null && controller.isSupportedUsbAdapter(device);
     }
 
     private void updateAdapterBadge(String label, boolean supported) {
@@ -6834,180 +6757,35 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void updateAdapterBadgeFromUsbList() {
         if (adapterBadge == null) return;
+        GatewayRadioController controller = getRadioController();
         if (isBleRadioActive()) {
+            activeAdapterName = controller == null ? "CH914x BLE" : controller.getActiveAdapterName();
             updateAdapterBadge(activeAdapterName, true);
             return;
         }
         if (hasUsbRadioConnection()) {
-            activeAdapterName = activeUartBackend.getProfile().getDisplayName();
+            activeAdapterName = controller == null ? "USB-UART" : controller.getActiveAdapterName();
             updateAdapterBadge(activeAdapterName, true);
             return;
         }
-        if (usbManager == null) {
-            updateAdapterBadge("NINCS ADAPTER", false);
-            return;
-        }
-        java.util.Collection<android.hardware.usb.UsbDevice> devices = usbManager.getDeviceList().values();
-        if (devices.isEmpty()) {
-            updateAdapterBadge("NINCS ADAPTER", false);
-            return;
-        }
-        for (android.hardware.usb.UsbDevice device : devices) {
-            if (isSupportedRadioAdapter(device)) {
-                String name = adapterNameFor(device);
-                updateAdapterBadge(name, true);
-                return;
-            }
-        }
-        android.hardware.usb.UsbDevice device = devices.iterator().next();
-        updateAdapterBadge("NEM TÁMOGATOTT", false);
+        String detected = controller == null ? "NINCS ADAPTER" : controller.getDetectedUsbAdapterName();
+        boolean supported = !"NINCS ADAPTER".equals(detected) && !"NEM TÁMOGATOTT".equals(detected);
+        updateAdapterBadge(detected, supported);
     }
 
     private String adapterNameFor(android.hardware.usb.UsbDevice device) {
-        UsbUartAdapterBackend backend = usbUartEngine.findBackend(device.getVendorId(), device.getProductId());
-        return backend == null ? "ISMERETLEN" : backend.getProfile().getDisplayName();
+        GatewayRadioController controller = getRadioController();
+        return controller == null ? "ISMERETLEN" : controller.adapterNameFor(device);
     }
 
     private void refreshUsb() {
-        java.util.List<UsbSerialDriver> drivers =
-                UsbSerialProber.getDefaultProber().findAllDrivers(usbManager);
-        if (port != null && usbConnection != null) return;
-        if (isBleRadioActive()) {
-            UsbSerialDriver detectedUsb = usbUartEngine.findSupportedDriver(drivers);
-            if (detectedUsb != null) {
-                String detectedName = adapterNameFor(detectedUsb.getDevice());
-                String detectedEvent = detectedName + " USB-adapter felismerve; megnyitása a BLE-kapcsolat aktív idejére elhalasztva.";
-                if (!detectedEvent.equals(lastUsbEvent)) {
-                    lastUsbEvent = detectedEvent;
-                    logDiagnostic("USB-FELISMERÉS", detectedEvent);
-                }
-            }
-            updateAdapterBadge(activeAdapterName, true);
-            updateButtons();
-            return;
-        }
-        if (drivers.isEmpty()) {
-            updateAdapterBadgeFromUsbList();
-            if (isBleRadioActive()) { updateButtons(); return; }
-            setStatus(tr("NINCS KAPCSOLAT"));
-            logDiagnostic("USB", "Nem található támogatott USB-soros eszköz.");
-            enableButtons(false);
-            updateButtons();
-            return;
-        }
-        UsbSerialDriver driver = usbUartEngine.findSupportedDriver(drivers);
-        if (driver == null) {
-            updateAdapterBadgeFromUsbList();
-            if (isBleRadioActive()) { updateButtons(); return; }
-            setStatus(tr("NINCS KAPCSOLAT"));
-            logDiagnostic("USB", "Nem található támogatott USB-UART adapter (FTDI, WCH CH34x, Silicon Labs CP210x vagy Prolific PL2303 profil). Talált soros eszközök: " + drivers.size());
-            enableButtons(false);
-            updateButtons();
-            return;
-        }
-        if (!usbManager.hasPermission(driver.getDevice())) {
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
-            // Android 14 blocks mutable PendingIntents wrapping implicit intents.
-            // The USB manager still supplies the permission result extras.
-            Intent permissionIntent = new Intent(ACTION_USB_PERMISSION);
-            permissionIntent.setPackage(getPackageName());
-            PendingIntent pi = PendingIntent.getBroadcast(this, 0, permissionIntent, flags);
-            usbPermissionPending = true;
-            usbManager.requestPermission(driver.getDevice(), pi);
-            setStatus(tr("NINCS KAPCSOLAT"));
-            logDiagnostic("USB", "USB-engedélykérés: " + driver.getDevice().getDeviceName());
-            updateButtons();
-            return;
-        }
-        openDriver(driver);
-    }
-
-    private void handleFtdiDetached() {
-        stopFtdiUptime();
-        usbDisconnectCount++;
-        boolean bleRemainsActive = isBleRadioActive();
-        String detachedName = activeUsbDevice != null
-                ? adapterNameFor(activeUsbDevice) : "USB-UART";
-        lastUsbEvent = detachedName + " leválasztva";
-        logDiagnostic("USB", lastUsbEvent);
-        usbPermissionPending = false;
-        stopCtsPolling();
-        synchronized (portLock) {
-            try { if (port != null) port.close(); } catch (Exception ignored) {}
-            port = null;
-            activeUartBackend = null;
-            activeUsbDevice = null;
-            try { if (usbConnection != null) usbConnection.close(); } catch (Exception ignored) {}
-            usbConnection = null;
-        }
-
-        // A USB detach must not cancel an active BLE radio session or its PTT state.
-        if (bleRemainsActive) {
-            updateAdapterBadge(activeAdapterName, true);
-            setStatus("BLE-UART csatlakoztatva");
-            updateButtons();
-            logDiagnostic("BLE-UART", "A USB-adapter levált, de az aktív BLE-UART kapcsolat változatlanul működik.");
-            return;
-        }
-
-        receiveDetected = false;
-        releaseZelloPttIfNeeded();
-        handler.removeCallbacks(releasePlaybackRts);
-        playbackMonitoringEnabled = true;
-        playbackPttActive = false;
-        activePlaybackConfigurations = 0;
-        rts = rtsActiveLow;
-        enableButtons(false);
-        updateButtons();
-        setStatus(tr("NINCS KAPCSOLAT"));
-        logDiagnostic("USB", "USB-UART adapter leválasztva – automatikus újracsatlakozásra várakozás.");
-        if (isVoxHoldEnabled() && !papagajModeActive) {
-            setZelloVoxForegroundService(true);
-        } else {
-            stopService(new Intent(this, GatewayKeepAliveService.class));
-        }
+        GatewayRadioController controller = getRadioController();
+        if (controller != null) controller.refreshUsb();
     }
 
     private void requestUsbRecovery(String reason) {
-        long now = SystemClock.elapsedRealtime();
-        if (gatewayShuttingDown || usbRecoveryRunning || now - lastUsbRecoveryElapsed < USB_RECOVERY_COOLDOWN_MS) return;
-        usbRecoveryRunning = true;
-        lastUsbRecoveryElapsed = now;
-        handler.post(() -> {
-            logDiagnostic("USB-RECOVERY", "Automatikus USB Engine-helyreállítás indul: " + reason);
-            stopCtsPolling();
-            receiveDetected = false;
-            releaseZelloPttIfNeeded();
-            handler.removeCallbacks(releasePlaybackRts);
-            playbackGeneration++;
-            scheduledReleaseGeneration = -1L;
-            playbackPttActive = false;
-            hostPingActive = false;
-            handler.removeCallbacks(hostPingRelease);
-            synchronized (portLock) {
-                try {
-                    if (port != null && activeUartBackend != null)
-                        usbUartEngine.setPtt(activeUartBackend, port, false, rtsActiveLow);
-                } catch (Exception ignored) { }
-                try { if (port != null) port.close(); } catch (Exception ignored) { }
-                port = null;
-                activeUartBackend = null;
-                try { if (usbConnection != null) usbConnection.close(); } catch (Exception ignored) { }
-                usbConnection = null;
-            }
-            activeUsbDevice = null;
-            enableButtons(false);
-            setStatus(tr("NINCS KAPCSOLAT"));
-            handler.postDelayed(() -> {
-                try {
-                    if (usbManager != null && !usbManager.getDeviceList().isEmpty()) refreshUsb();
-                    else logDiagnostic("USB-RECOVERY", "Az Android USB Host nem lát csatlakoztatott eszközt; alkalmazásból nem kényszeríthető újra az USB-enumeráció.");
-                } finally {
-                    usbRecoveryRunning = false;
-                }
-            }, 700L);
-        });
+        GatewayRadioController controller = getRadioController();
+        if (controller != null) controller.requestRecovery(reason);
     }
 
     private void speakWithGlobalDelay(TextToSpeech engine, String text, String utteranceId) {
@@ -8191,94 +7969,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (startHostPingIfDue("nincs aktív SID vagy Weather; 60 perc inaktivitás", false)) updateButtons();
     }
 
-    private void openDriver(UsbSerialDriver driver) {
-        if (isBleRadioActive()) {
-            logDiagnostic("USB-FELISMERÉS", "USB-UART eszköz felismerve, de a BLE-UART az aktív rádióadapter; USB megnyitása későbbre halasztva.");
-            return;
-        }
-        try {
-            stopCtsPolling();
-            synchronized (portLock) {
-                if (port != null) {
-                    try { port.close(); } catch (Exception ignored) {}
-                    port = null;
-                }
-            }
-            if (usbConnection != null) { usbConnection.close(); usbConnection = null; }
-            android.hardware.usb.UsbDeviceConnection connection =
-                    usbManager.openDevice(driver.getDevice());
-            if (connection == null) {
-                setStatus(tr("NINCS KAPCSOLAT"));
-                logDiagnostic("USB-HIBA", "Nem sikerült megnyitni az USB-eszközt.");
-                updateButtons();
-                return;
-            }
-            android.hardware.usb.UsbDevice device = driver.getDevice();
-            activeUsbDevice = device;
-            activeUartBackend = usbUartEngine.findBackend(device.getVendorId(), device.getProductId());
-            if (activeUartBackend == null) throw new IllegalStateException("Nincs regisztrált USB-UART backend ehhez az adapterhez");
-            activeAdapterName = activeUartBackend.getProfile().getDisplayName();
-            updateAdapterBadge(activeAdapterName, true);
-            selectedPortNumber = 0; // first serial port
-            UsbSerialPort p = usbUartEngine.openPort(activeUartBackend, driver, connection, 19200);
-            usbConnection = connection;
-            usbConnectCount++;
-            consecutiveCtsErrors = 0;
-            lastRadioTxActivityElapsed = SystemClock.elapsedRealtime();
-            lastUsbEvent = activeAdapterName + " csatlakoztatva: " + device.getDeviceName();
-            logDiagnostic("USB", lastUsbEvent + " VID:PID=" + String.format(java.util.Locale.US, "%04X:%04X", device.getVendorId(), device.getProductId()));
-            logDiagnostic("USB", "Csatlakoztatáskori rövid TX/modemvonal-átmenet elfogadott; nem indít automatikus helyreállítást.");
-            // The engine has already configured the UART and placed RTS in standby.
-            synchronized (portLock) { port = p; }
-            rts = rtsActiveLow;
-            if (hourlyAnnouncementEnabled) scheduleHourlyAnnouncementRemaining("USB-interfész csatlakoztatása");
-            ctsBaselineSet = false;
-            ctsEdgeSeen = false;
-            previousCts = null;
-            pendingCts = null;
-            pendingCtsSinceMs = 0L;
-            changeCount = 0;
-            deltaCtsSamples = 0;
-            deltaDsrSamples = 0;
-            deltaRiSamples = 0;
-            deltaDcdSamples = 0;
-            lastDeltaMask = -1;
-            receiveDetected = false;
-            lastCtsSnapshot = null;
-            lastInputSnapshot = null;
-            ctsStatus.setText(activeAdapterName + " CTS állapot: stabilizálás...\nRádióvétel: --");
-            // Give the USB-UART bridge and radio interface time to settle before CTS polling.
-            handler.postDelayed(() -> {
-                if (port == p && usbConnection != null && !gatewayShuttingDown) {
-                    if (isVoxHoldEnabled()) {
-                        logDiagnostic("ENGINE", "USB stabilizáció befejeződött; VOX mód aktív, CTS-figyelés nem indul.");
-                    } else {
-                        logDiagnostic("ENGINE", "USB stabilizáció befejeződött; CTS-figyelés indul.");
-                        startCtsPolling();
-                    }
-                }
-            }, USB_POST_CONNECT_SETTLE_MS);
-            android.hardware.usb.UsbDevice dev = driver.getDevice();
-            usbPermissionPending = false;
-            setStatus(tr("Interfész csatlakoztatva."));
-            startFtdiUptime();
-            startGatewayForegroundService();
-            enableButtons(true);
-            updateButtons();
-        } catch (Exception e) {
-            stopCtsPolling();
-            synchronized (portLock) { port = null; }
-            try { if (usbConnection != null) usbConnection.close(); } catch (Exception ignored) {}
-            usbConnection = null;
-            stopFtdiUptime();
-            usbPermissionPending = false;
-            setStatus(tr("NINCS KAPCSOLAT"));
-            logDiagnostic("USB-HIBA", e.getClass().getSimpleName() + ": " + e.getMessage());
-            enableButtons(false);
-            updateButtons();
-        }
-    }
-
     private String bit(boolean value) { return value ? "HIGH" : "LOW"; }
 
     private String modemInputLevel(int statusByte, int mask) {
@@ -8410,8 +8100,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         if (!hasRadioAdapter()) return;
         try {
-            Boolean effectiveBleTransmit = isBleRadioActive() && bleUartEngine != null
-                    ? bleUartEngine.getEffectiveRtsTransmit() : null;
+            GatewayRadioController controller = getRadioController();
+            Boolean effectiveBleTransmit = isBleRadioActive() && controller != null
+                    ? controller.getEffectiveBleTransmit() : null;
             final boolean transmit = effectiveBleTransmit != null
                     ? !effectiveBleTransmit : (rts == rtsActiveLow);
             boolean synchronous = sendRadioPtt(transmit, transmit ? "Kézi RTS-adás kezdete" : "Kézi RTS-adás vége");
@@ -8590,7 +8281,6 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         gatewayShuttingDown = true;
 
         // Stop future reconnect/poll work first.
-        handler.removeCallbacks(usbReconnectWatchdog);
         handler.removeCallbacks(hostHealthWatchdog);
         handler.removeCallbacks(hostPingRelease);
         handler.removeCallbacks(releasePlaybackRts);
@@ -8609,25 +8299,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             playbackMonitor = null;
         }
 
-        synchronized (portLock) {
-            try { if (port != null) port.close(); } catch (Exception ignored) { }
-            port = null;
-            try { if (usbConnection != null) usbConnection.close(); } catch (Exception ignored) { }
-            usbConnection = null;
-            stopFtdiUptime();
-        }
-
-        try { unregisterReceiver(permissionReceiver); } catch (Exception ignored) { }
+        stopFtdiUptime();
+        GatewayRadioController controller = getRadioController();
+        if (controller != null) controller.stopCtsPolling();
+        if (radioService != null) radioService.stopRadioHardware();
         try { unregisterReceiver(zelloMessageStateReceiver); } catch (Exception ignored) { }
-        if (usbReceiverRegistered) {
-            try { unregisterReceiver(usbConnectionReceiver); } catch (Exception ignored) { }
-            usbReceiverRegistered = false;
-        }
-
-        if (bleUartEngine != null) {
-            bleUartEngine.close();
-            synchronized (MainActivity.class) { bleUartEngine = null; }
-        }
         stopService(new Intent(this, GatewayKeepAliveService.class));
         // Close the gateway task completely and remove it from Recents.
         // Android may keep the now-idle process cached, but no Activity or service remains running.
@@ -8831,24 +8507,21 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         if (weatherTts != null) { weatherTts.stop(); weatherTts.shutdown(); weatherTts = null; }
         if (weatherEngine != null) { weatherEngine.shutdown(); weatherEngine = null; }
         handler.removeCallbacks(uptimeTicker);
-        // Keep USB supervision alive while the gateway foreground service runs,
-        // even when Android destroys the UI Activity. Explicit gateway shutdown
-        // removes these callbacks in stopGatewayAndExit().
-        if (!GatewayKeepAliveService.isServiceActive) {
-            handler.removeCallbacks(usbReconnectWatchdog);
-            handler.removeCallbacks(hostHealthWatchdog);
-        }
-        // Keep an already running 500 ms Host Ping release alive across Activity recreation.
+        handler.removeCallbacks(hostHealthWatchdog);
         if (!hostPingActive) handler.removeCallbacks(hostPingRelease);
         if (audioManager != null && voxHeadsetDeviceCallback != null && Build.VERSION.SDK_INT >= 23) {
             try { audioManager.unregisterAudioDeviceCallback(voxHeadsetDeviceCallback); } catch (Exception ignored) { }
             voxHeadsetDeviceCallback = null;
         }
         try { unregisterReceiver(updateDownloadReceiver); } catch (Exception ignored) {}
-        try { unregisterReceiver(permissionReceiver); } catch (Exception ignored) {}
         try { unregisterReceiver(zelloMessageStateReceiver); } catch (Exception ignored) {}
         try { unregisterReceiver(gatewayScheduleReceiver); } catch (Exception ignored) {}
-        if (usbReceiverRegistered) { try { unregisterReceiver(usbConnectionReceiver); } catch (Exception ignored) {} usbReceiverRegistered = false; }
+        if (radioService != null) radioService.setRadioListener(null);
+        if (radioServiceBound) {
+            try { unbindService(radioServiceConnection); } catch (Exception ignored) { }
+            radioServiceBound = false;
+        }
+        radioService = null;
         super.onDestroy();
     }
 
@@ -8862,8 +8535,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             // VOX Papagaj drives the radio acoustically through the pilot tone;
             // it does not require USB permission or a connected-device FGS type.
             // Non-VOX Papagaj continues to use the existing USB/RTS path.
-            boolean usbReady = isBleRadioActive() || (port != null && activeUartBackend != null
-                    && activeUsbDevice != null && usbManager != null && usbManager.hasPermission(activeUsbDevice));
+            GatewayRadioController controller = getRadioController();
+            boolean usbReady = isBleRadioActive() || (hasUsbRadioConnection()
+                    && controller != null && controller.hasUsbPermission());
             boolean connectedDeviceRequired = usbReady && (!enabled || !isVoxHoldEnabled());
             service.putExtra("connected_device_active", connectedDeviceRequired);
 
@@ -8885,8 +8559,9 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             service.setAction(enabled
                     ? "com.videotourzala.zellogateway.ZELLO_VOX_ON"
                     : "com.videotourzala.zellogateway.ZELLO_VOX_OFF");
-            boolean usbReady = isBleRadioActive() || (port != null && usbConnection != null && activeUartBackend != null
-                    && activeUsbDevice != null && usbManager != null && usbManager.hasPermission(activeUsbDevice));
+            GatewayRadioController controller = getRadioController();
+            boolean usbReady = isBleRadioActive() || (hasUsbRadioConnection()
+                    && controller != null && controller.hasUsbPermission());
             service.putExtra("connected_device_active", !enabled && usbReady);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
             else startService(service);
@@ -8895,17 +8570,4 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
     }
 
-    private void startGatewayForegroundService() {
-        Intent service = new Intent(this, GatewayKeepAliveService.class);
-        try {
-            // Start only after USB permission has been granted and the serial
-            // device is open. Android 14+ requires a connected-device FGS
-            // prerequisite before the service calls startForeground().
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
-            else startService(service);
-        } catch (Exception e) {
-            logDiagnostic("FGS-HIBA", e.getClass().getSimpleName() + ": " + e.getMessage());
-            appendAudioLog("Háttérszolgáltatás nem indítható: " + e.getMessage());
-        }
-    }
 }

@@ -8,6 +8,7 @@ import android.app.Service;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
@@ -26,7 +27,50 @@ public class GatewayKeepAliveService extends Service {
     private static final long SCHEDULE_GRACE_MS = 10 * 60_000L;
     private static final long SCHEDULE_RETRY_MS = 5 * 60_000L;
     private static final String ACTION_SCHEDULE_STATE = "com.videotourzala.zellogateway.GATEWAY_SCHEDULE_STATE";
+    public static final String ACTION_RADIO_CONTROLLER_INIT =
+            "com.videotourzala.zellogateway.RADIO_CONTROLLER_INIT";
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final LocalBinder binder = new LocalBinder();
+    private GatewayRadioController radioController;
+    private DiagnosticLogger radioLogger;
+    private boolean foregroundStarted;
+
+    public final class LocalBinder extends Binder {
+        public GatewayKeepAliveService getService() { return GatewayKeepAliveService.this; }
+    }
+
+    public GatewayRadioController getRadioController() { return radioController; }
+
+    public void setRadioListener(GatewayRadioController.Listener listener) {
+        if (radioController != null) radioController.setListener(listener);
+    }
+
+    public void refreshUsbRadio() {
+        if (radioController != null) radioController.refreshUsb();
+    }
+
+    public void ensureRadioForeground() {
+        getSharedPreferences("orfeusz_gateway", MODE_PRIVATE).edit()
+                .putBoolean("radio_controller_active", true).apply();
+        promoteToForeground(microphoneCaptureActive, true);
+        ensureWakeLockRenewal();
+    }
+
+    public void stopRadioHardware() {
+        getSharedPreferences("orfeusz_gateway", MODE_PRIVATE).edit()
+                .putBoolean("radio_controller_active", false).apply();
+        if (radioController != null) radioController.stop();
+    }
+
+    public void logRadioDiagnostic(String category, String message) {
+        if (radioLogger != null) radioLogger.log(category, message);
+    }
+
+    private void ensureWakeLockRenewal() {
+        acquireWakeLock();
+        handler.removeCallbacks(renewWakeLock);
+        handler.postDelayed(renewWakeLock, WAKELOCK_RENEW_MS);
+    }
     private long nextScheduleRecheckAt = 0L;
     private boolean lastScheduleStandby = false;
     private PowerManager.WakeLock wakeLock;
@@ -56,8 +100,9 @@ public class GatewayKeepAliveService extends Service {
         // CONNECTED_DEVICE here breaks VOX Papagaj when no USB device is used.
         getSharedPreferences("orfeusz_gateway", MODE_PRIVATE).edit()
                 .putBoolean("radio_tx_active", false).apply();
-        acquireWakeLock();
-        handler.postDelayed(renewWakeLock, WAKELOCK_RENEW_MS);
+        radioLogger = new DiagnosticLogger(this);
+        radioController = new GatewayRadioController(this, this::ensureRadioForeground);
+        radioController.start();
         handler.post(checkGatewaySchedule);
     }
 
@@ -133,19 +178,24 @@ public class GatewayKeepAliveService extends Service {
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
+        foregroundStarted = true;
     }
 
     private void promoteZelloVoxForeground() {
         Notification notification = buildNotification();
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIFICATION_ID, notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            boolean radioActive = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE)
+                    .getBoolean("radio_controller_active", false);
+            if (radioActive) types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+            startForeground(NOTIFICATION_ID, notification, types);
         } else if (Build.VERSION.SDK_INT >= 30) {
             startForeground(NOTIFICATION_ID, notification);
         } else {
             startForeground(NOTIFICATION_ID, notification);
         }
-        acquireWakeLock();
+        foregroundStarted = true;
+        ensureWakeLockRenewal();
     }
 
     private boolean hasLocationPermission() {
@@ -234,7 +284,12 @@ public class GatewayKeepAliveService extends Service {
         createChannel();
         android.content.SharedPreferences prefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
         String action = intent != null ? intent.getAction() : null;
-        if ("com.videotourzala.zellogateway.ZELLO_VOX_ON".equals(action)) {
+        if (ACTION_RADIO_CONTROLLER_INIT.equals(action)) {
+            // The Activity starts and binds this service while visible. The
+            // radio controller promotes it to a connected-device FGS only
+            // after the user has selected/authorized a physical adapter.
+            if (radioController != null) radioController.refreshUsb();
+        } else if ("com.videotourzala.zellogateway.ZELLO_VOX_ON".equals(action)) {
             prefs.edit().putBoolean("zello_vox_fgs_active", true).apply();
             promoteZelloVoxForeground();
         } else if ("com.videotourzala.zellogateway.ZELLO_VOX_OFF".equals(action)) {
@@ -245,27 +300,7 @@ public class GatewayKeepAliveService extends Service {
             } else if (prefs.getBoolean("papagaj_microphone_fgs_active", false)) {
                 boolean papagajConnected = prefs.getBoolean("papagaj_microphone_fgs_connected", false);
                 promoteToForeground(true, papagajConnected);
-            } else {
-                handler.removeCallbacks(renewWakeLock);
-                try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) { }
-                wakeLock = null;
-                isServiceActive = false;
-                startedAtElapsed = 0L;
-                if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
-                else stopForeground(true);
-                stopSelf(startId);
-                return START_NOT_STICKY;
-            }
-        } else if ("com.videotourzala.zellogateway.PAPAGAJ_MICROPHONE_ON".equals(action)) {
-            boolean connectedDevice = intent.getBooleanExtra("connected_device_active", false);
-            prefs.edit().putBoolean("papagaj_microphone_fgs_active", true)
-                    .putBoolean("papagaj_microphone_fgs_connected", connectedDevice).apply();
-            promoteToForeground(true, connectedDevice);
-        } else if ("com.videotourzala.zellogateway.PAPAGAJ_MICROPHONE_OFF".equals(action)) {
-            boolean connectedDevice = intent.getBooleanExtra("connected_device_active", false);
-            prefs.edit().putBoolean("papagaj_microphone_fgs_active", false)
-                    .putBoolean("papagaj_microphone_fgs_connected", connectedDevice).apply();
-            if (connectedDevice) {
+            } else if (prefs.getBoolean("radio_controller_active", false)) {
                 promoteToForeground(false, true);
             } else {
                 handler.removeCallbacks(renewWakeLock);
@@ -275,6 +310,33 @@ public class GatewayKeepAliveService extends Service {
                 startedAtElapsed = 0L;
                 if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
                 else stopForeground(true);
+                foregroundStarted = false;
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+        } else if ("com.videotourzala.zellogateway.PAPAGAJ_MICROPHONE_ON".equals(action)) {
+            boolean connectedDevice = intent.getBooleanExtra("connected_device_active", false)
+                    || prefs.getBoolean("radio_controller_active", false);
+            prefs.edit().putBoolean("papagaj_microphone_fgs_active", true)
+                    .putBoolean("papagaj_microphone_fgs_connected", connectedDevice).apply();
+            promoteToForeground(true, connectedDevice);
+        } else if ("com.videotourzala.zellogateway.PAPAGAJ_MICROPHONE_OFF".equals(action)) {
+            boolean connectedDevice = intent.getBooleanExtra("connected_device_active", false);
+            prefs.edit().putBoolean("papagaj_microphone_fgs_active", false)
+                    .putBoolean("papagaj_microphone_fgs_connected", connectedDevice).apply();
+            if (connectedDevice) {
+                promoteToForeground(false, true);
+            } else if (prefs.getBoolean("radio_controller_active", false)) {
+                promoteToForeground(false, true);
+            } else {
+                handler.removeCallbacks(renewWakeLock);
+                try { if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); } catch (Exception ignored) { }
+                wakeLock = null;
+                isServiceActive = false;
+                startedAtElapsed = 0L;
+                if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE);
+                else stopForeground(true);
+                foregroundStarted = false;
                 stopSelf(startId);
                 return START_NOT_STICKY;
             }
@@ -285,17 +347,35 @@ public class GatewayKeepAliveService extends Service {
             // its original type so VOX Papagaj does not accidentally demand USB.
             boolean connectedDevice = prefs.getBoolean("papagaj_microphone_fgs_connected", false);
             promoteToForeground(true, connectedDevice);
+        } else if (intent == null && prefs.getBoolean("radio_controller_active", false)) {
+            promoteToForeground(false, true);
+        } else if (intent == null) {
+            // The service is also started in a lightweight, non-foreground
+            // mode while the UI is open. Do not resurrect a phantom
+            // connected-device foreground service after that idle instance
+            // is reclaimed by Android.
+            stopSelf(startId);
+            return START_NOT_STICKY;
         } else {
-            // Normal radio-gateway keep-alive is started only after USB
-            // permission has been granted and the serial adapter is open.
+            // Legacy explicit start without an action still means the normal
+            // USB gateway and keeps its original connected-device behavior.
             prefs.edit().putBoolean("papagaj_microphone_fgs_active", false).apply();
             promoteToForeground(false, true);
         }
-        acquireWakeLock();
+        if (foregroundStarted) ensureWakeLockRenewal();
         return START_STICKY;
     }
 
     @Override public void onDestroy() {
+        if (radioController != null) {
+            radioController.stop();
+            radioController = null;
+        }
+        if (radioLogger != null) {
+            radioLogger.flush();
+            radioLogger = null;
+        }
+        foregroundStarted = false;
         isServiceActive = false;
         startedAtElapsed = 0L;
         handler.removeCallbacks(renewWakeLock);
@@ -316,5 +396,5 @@ public class GatewayKeepAliveService extends Service {
         return days + " nap " + hours + " óra " + minutes + " perc " + secs + " mp";
     }
 
-    @Override public IBinder onBind(Intent intent) { return null; }
+    @Override public IBinder onBind(Intent intent) { return binder; }
 }
