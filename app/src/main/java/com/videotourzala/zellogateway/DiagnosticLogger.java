@@ -1,5 +1,6 @@
 package com.videotourzala.zellogateway;
 
+import android.app.Application;
 import android.content.Context;
 import android.os.Build;
 
@@ -26,6 +27,9 @@ public final class DiagnosticLogger {
     private static final long RETENTION_MS = 14L * 24L * 60L * 60L * 1000L;
     private final File directory;
     private final String sessionId = UUID.randomUUID().toString();
+    private final int processId;
+    private final String processName;
+    private final String serviceInstanceId;
     private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "Orfeusz-Diagnostic-Writer");
         t.setDaemon(true);
@@ -33,7 +37,18 @@ public final class DiagnosticLogger {
     });
 
     public DiagnosticLogger(Context context) {
+        this(context, "unknown");
+    }
+
+    public DiagnosticLogger(Context context, String serviceInstanceId) {
         directory = new File(context.getFilesDir(), "diagnostics");
+        this.processId = android.os.Process.myPid();
+        String currentProcessName = null;
+        if (Build.VERSION.SDK_INT >= 28) currentProcessName = Application.getProcessName();
+        if (currentProcessName == null || currentProcessName.isEmpty())
+            currentProcessName = context.getApplicationInfo().processName;
+        this.processName = currentProcessName == null ? "unknown" : currentProcessName;
+        this.serviceInstanceId = serviceInstanceId == null ? "unknown" : serviceInstanceId;
         if (!directory.exists()) directory.mkdirs();
         pruneOldFiles();
     }
@@ -42,7 +57,8 @@ public final class DiagnosticLogger {
 
     public void log(String category, String message) {
         final String line = timestamp() + " [" + safe(category) + "] [session=" + sessionId
-                + "] " + safe(message) + "\n";
+                + "] [pid=" + processId + "] [process=" + safe(processName)
+                + "] [service=" + safe(serviceInstanceId) + "] " + safe(message) + "\n";
         writer.execute(() -> {
             try {
                 File file = dailyFile();
