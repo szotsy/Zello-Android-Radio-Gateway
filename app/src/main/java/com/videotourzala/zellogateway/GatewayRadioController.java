@@ -196,6 +196,8 @@ public final class GatewayRadioController {
         return port != null && usbConnection != null && activeBackend != null;
     }
 
+    public boolean isRadioTransmitting() { return radioTransmitting; }
+
     public boolean isBleConnected() { return bleEngine.isConnected(); }
 
     public boolean hasConnectedAdapter() { return isBleConnected() || isUsbConnected(); }
@@ -343,6 +345,7 @@ public final class GatewayRadioController {
                 usbConnectCount++;
                 lastUsbEvent = activeAdapterName + " csatlakoztatva: " + device.getDeviceName();
             }
+            service.onRadioTransportConnected("USB UART csatlakozott");
             log("USB", lastUsbEvent + " VID:PID="
                     + String.format(java.util.Locale.US, "%04X:%04X", device.getVendorId(), device.getProductId()));
             log("USB", "Az UART megnyitása és az RTS vételi készenléti állapotának beállítása sikeres.");
@@ -393,7 +396,10 @@ public final class GatewayRadioController {
         usbDisconnectCount++;
         lastUsbEvent = detachedName + " leválasztva";
         boolean bleRemains = bleEngine.isConnected();
-        if (!bleRemains) activeAdapterName = "NINCS ADAPTER";
+        if (!bleRemains) {
+            activeAdapterName = "NINCS ADAPTER";
+            service.onRadioTransportDisconnected("USB adapter lecsatlakozott");
+        }
         log("USB", lastUsbEvent);
         notifyAdapterChanged();
         Listener current = listener;
@@ -410,6 +416,7 @@ public final class GatewayRadioController {
         lastRecoveryElapsed = now;
         handler.post(() -> {
             log("USB-RECOVERY", "Automatikus USB Engine-helyreállítás indul: " + reason);
+            service.onRadioTransportDisconnected("USB helyreállítás indul");
             stopCtsPolling();
             synchronized (portLock) {
                 try {
@@ -471,6 +478,7 @@ public final class GatewayRadioController {
             if (!bleEngine.setRts(transmit, activeLow))
                 throw new IllegalStateException("A BLE RTS-parancs nem került a GATT-küldési sorba");
             radioTransmitting = transmit;
+            service.onRadioPttStateChanged(transmit);
             return false;
         }
         synchronized (portLock) {
@@ -484,6 +492,7 @@ public final class GatewayRadioController {
                 throw new IllegalStateException("Nincs csatlakoztatott USB- vagy BLE-UART adapter");
             usbEngine.setPtt(activeBackend, port, transmit, activeLow);
             radioTransmitting = transmit;
+            service.onRadioPttStateChanged(transmit);
             return true;
         }
     }
@@ -508,11 +517,7 @@ public final class GatewayRadioController {
                 }
                 consecutiveCtsErrors = 0;
                 lastCtsError = "";
-                Listener current = listener;
-                if (current != null) handler.post(() -> {
-                    Listener latest = listener;
-                    if (latest != null) latest.onCtsSample(sample, false);
-                });
+                handler.post(() -> dispatchCtsSample(sample, false));
             } catch (Exception e) {
                 final String error = e.getClass().getSimpleName() + ": " + e.getMessage();
                 consecutiveCtsErrors++;
@@ -529,6 +534,7 @@ public final class GatewayRadioController {
                         if (latest != null) latest.onCtsError(error, count);
                     });
                 }
+                service.onRadioCtsError(error, count);
                 if (count >= USB_RECOVERY_ERROR_THRESHOLD)
                     requestUsbRecovery("Egymás utáni CTS-olvasási hibák: " + count);
             }
@@ -611,6 +617,7 @@ public final class GatewayRadioController {
                     }
                     activeAdapterName = name + " BLE";
                     radioTransmitting = false;
+                    service.onRadioTransportConnected("BLE UART csatlakozott");
                     host.ensureRadioForeground();
                     boolean activeLow = context.getSharedPreferences("orfeusz_gateway", Context.MODE_PRIVATE)
                             .getBoolean("rts_active_low", true);
@@ -640,11 +647,13 @@ public final class GatewayRadioController {
                         startCtsPolling();
                     } else {
                         activeAdapterName = "NINCS ADAPTER";
+                        service.onRadioTransportDisconnected("BLE adapter lecsatlakozott");
                     }
                     notifyAdapterChanged();
                     Listener current = listener;
                     if (current != null) current.onBleDisconnected(reason, usbAvailable);
-                    if (!usbAvailable) handler.postDelayed(this::refreshUsb, 300L);
+                    if (!usbAvailable)
+                        handler.postDelayed(GatewayRadioController.this::refreshUsb, 300L);
                 });
             }
 
@@ -653,15 +662,12 @@ public final class GatewayRadioController {
             }
 
             @Override public void onCtsChanged(boolean asserted) {
-                Listener current = listener;
-                if (current != null) handler.post(() -> {
-                    Listener latest = listener;
-                    if (latest != null) latest.onCtsSample(asserted, true);
-                });
+                handler.post(() -> dispatchCtsSample(asserted, true));
             }
 
             @Override public void onRtsChanged(boolean transmit) {
                 radioTransmitting = transmit;
+                service.onRadioPttStateChanged(transmit);
                 Listener current = listener;
                 if (current != null) handler.post(() -> {
                     Listener latest = listener;
@@ -672,11 +678,13 @@ public final class GatewayRadioController {
             @Override public void onRtsWriteFailed(boolean transmit) {
                 Boolean confirmed = bleEngine.getConfirmedRtsTransmit();
                 if (confirmed == null) confirmed = bleEngine.getEffectiveRtsTransmit();
-                radioTransmitting = confirmed != null && confirmed;
+                final Boolean confirmedState = confirmed;
+                radioTransmitting = confirmedState != null && confirmedState;
+                service.onRadioPttStateChanged(radioTransmitting);
                 Listener current = listener;
                 if (current != null) handler.post(() -> {
                     Listener latest = listener;
-                    if (latest != null) latest.onBleRtsWriteFailed(transmit, confirmed);
+                    if (latest != null) latest.onBleRtsWriteFailed(transmit, confirmedState);
                 });
             }
 
@@ -725,6 +733,13 @@ public final class GatewayRadioController {
         receiversRegistered = true;
     }
 
+    private void dispatchCtsSample(boolean asserted, boolean fromBle) {
+        if (stopping) return;
+        service.onRadioCtsSample(asserted, fromBle);
+        Listener current = listener;
+        if (current != null) current.onCtsSample(asserted, fromBle);
+    }
+
     private void notifyAdapterChanged() {
         Listener current = listener;
         if (current != null) handler.post(() -> {
@@ -745,6 +760,7 @@ public final class GatewayRadioController {
     public void stop() {
         if (stopping) return;
         stopping = true;
+        service.onRadioTransportDisconnected("Rádiószolgáltatás hardverleállítása");
         listener = null;
         handler.removeCallbacks(reconnectWatchdog);
         handler.removeCallbacks(hostHealthWatchdog);

@@ -57,9 +57,167 @@ public class GatewayKeepAliveService extends Service {
     }
 
     public void stopRadioHardware() {
+        setZelloPtt(false, "Gateway hardver leállítása");
         getSharedPreferences("orfeusz_gateway", MODE_PRIVATE).edit()
                 .putBoolean("radio_controller_active", false).apply();
         if (radioController != null) radioController.stop();
+    }
+
+    public boolean isZelloPttDown() { return zelloPttDown; }
+    public boolean isCtsBaselineSet() { return ctsBaselineSet; }
+    public Boolean getPreviousCtsLevel() { return previousCts; }
+    public boolean isReceiveDetected() { return receiveDetected; }
+    public boolean hasCtsEdgeBeenSeen() { return ctsEdgeSeen; }
+    public int getCtsChangeCount() { return ctsChangeCount; }
+    public boolean isRadioCtsReceiveWasActive() { return radioCtsReceiveWasActive; }
+
+    public void setPapagajCtsMode(boolean active) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            handler.post(() -> setPapagajCtsMode(active));
+            return;
+        }
+        papagajCtsMode = active;
+        resetCtsTracking();
+        if (active) setZelloPtt(false, "Papagáj / DTMF mód aktiválva");
+    }
+
+    public void setZelloPtt(boolean down, String reason) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            handler.post(() -> setZelloPtt(down, reason));
+            return;
+        }
+        android.content.SharedPreferences prefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
+        if (down && (scheduledStandbyActive || prefs.getBoolean("gateway_schedule_standby", false))) {
+            logRadioDiagnostic("ZELLO-PTT", "PTT lenyomás tiltva időzített üzemszünetben: " + reason);
+            return;
+        }
+        if (down && (prefs.getBoolean("vox_hold_enabled", false) || papagajCtsMode)) {
+            logRadioDiagnostic("ZELLO-PTT", "PTT lenyomás kihagyva VOX / Papagáj módban: " + reason);
+            return;
+        }
+        if (down && (radioController == null || !radioController.hasConnectedAdapter())) {
+            logRadioDiagnostic("ZELLO-PTT-HIBA", "PTT lenyomás kihagyva: nincs aktív UART-adapter. " + reason);
+            return;
+        }
+        if (zelloPttDown == down) return;
+        String action = down ? "com.zello.ptt.down" : "com.zello.ptt.up";
+        try {
+            sendBroadcast(new Intent(action));
+            zelloPttDown = down;
+            prefs.edit().putBoolean("zello_ptt_down", down)
+                    .putBoolean("radio_tx_active", down)
+                    .putLong("last_tx_wall_ms", System.currentTimeMillis()).apply();
+            logRadioDiagnostic("ZELLO-PTT", (down ? "PTT lenyomva: " : "PTT felengedve: ") + reason);
+        } catch (Exception e) {
+            logRadioDiagnostic("ZELLO-PTT-HIBA", "Zello PTT broadcast sikertelen (" + action + "): " + e.getMessage());
+        }
+    }
+
+    private void resetCtsTracking() {
+        ctsBaselineSet = false;
+        previousCts = null;
+        pendingCts = null;
+        pendingCtsSinceMs = 0L;
+        receiveDetected = false;
+        ctsEdgeSeen = false;
+        radioCtsReceiveWasActive = false;
+    }
+
+    public void onRadioTransportConnected(String reason) {
+        resetCtsTracking();
+        logRadioDiagnostic("CTS", "Új rádiókapcsolat; CTS-alapállapot újratanítása. " + reason);
+    }
+
+    public void onRadioTransportDisconnected(String reason) {
+        setZelloPtt(false, reason);
+        resetCtsTracking();
+        logRadioDiagnostic("CTS", "Rádiókapcsolat megszűnt; CTS/PTT állapot alaphelyzetbe állítva. " + reason);
+    }
+
+    public void onRadioPttStateChanged(boolean transmitting) {
+        if (transmitting) setZelloPtt(false, "Helyi rádió adás indult");
+        resetCtsTracking();
+    }
+
+    public void onRadioCtsError(String error, int consecutiveErrors) {
+        setZelloPtt(false, "CTS-olvasási hiba: " + consecutiveErrors);
+        resetCtsTracking();
+        if (consecutiveErrors == 1 || consecutiveErrors >= 3)
+            logRadioDiagnostic("CTS-HIBA", error);
+    }
+
+    public void onRadioCtsSample(boolean ctsLevel, boolean fromBle) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            handler.post(() -> onRadioCtsSample(ctsLevel, fromBle));
+            return;
+        }
+        GatewayRadioController controller = radioController;
+        if (controller == null || fromBle != controller.isBleConnected()
+                || (!fromBle && !controller.isUsbConnected())) return;
+
+        android.content.SharedPreferences prefs = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE);
+        if (prefs.getBoolean("vox_hold_enabled", false)
+                || scheduledStandbyActive || prefs.getBoolean("gateway_schedule_standby", false)) {
+            setZelloPtt(false, "CTS-vezérlés felfüggesztve");
+            resetCtsTracking();
+            return;
+        }
+
+        // Re-baseline after local radio TX. USB CTS sampling is paused during TX,
+        // so the first sample after release must never be treated as a new edge.
+        if (controller.isRadioTransmitting()) {
+            setZelloPtt(false, "Helyi rádió adás alatt");
+            ctsBaselineSet = false;
+            previousCts = null;
+            pendingCts = null;
+            pendingCtsSinceMs = 0L;
+            receiveDetected = false;
+            ctsEdgeSeen = false;
+            radioCtsReceiveWasActive = false;
+            return;
+        }
+
+        if (!ctsBaselineSet) {
+            ctsBaselineSet = true;
+            previousCts = ctsLevel;
+            pendingCts = null;
+            pendingCtsSinceMs = 0L;
+            receiveDetected = false;
+            ctsEdgeSeen = false;
+            radioCtsReceiveWasActive = false;
+            setZelloPtt(false, "CTS induló alapállapot");
+            return;
+        }
+
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (previousCts != null && previousCts.booleanValue() == ctsLevel) {
+            pendingCts = null;
+            return;
+        }
+        if (pendingCts == null || pendingCts.booleanValue() != ctsLevel) {
+            pendingCts = ctsLevel;
+            pendingCtsSinceMs = now;
+            return;
+        }
+        if (now - pendingCtsSinceMs < CTS_SETTLING_MS) return;
+
+        previousCts = ctsLevel;
+        pendingCts = null;
+        ctsEdgeSeen = true;
+        ctsChangeCount++;
+        receiveDetected = prefs.getBoolean("cts_active_high", true) == ctsLevel;
+        if (receiveDetected) {
+            radioCtsReceiveWasActive = true;
+            if (papagajCtsMode) setZelloPtt(false, "Papagáj vételi útvonal");
+            else setZelloPtt(true, "CTS rádióvétel");
+        } else {
+            setZelloPtt(false, "CTS rádióvétel véget ért");
+            radioCtsReceiveWasActive = false;
+        }
+        logRadioDiagnostic("CTS", "Stabil CTS-él elfogadva: "
+                + (ctsLevel ? "HIGH" : "LOW") + "; rádióvétel="
+                + (receiveDetected ? "AKTÍV" : "KÉSZENLÉT")
+                + "; váltások=" + ctsChangeCount);
     }
 
     public void logRadioDiagnostic(String category, String message) {
@@ -75,6 +233,18 @@ public class GatewayKeepAliveService extends Service {
     private boolean lastScheduleStandby = false;
     private PowerManager.WakeLock wakeLock;
     private volatile boolean microphoneCaptureActive;
+    private volatile boolean zelloPttDown;
+    private volatile boolean scheduledStandbyActive;
+    private volatile boolean papagajCtsMode;
+    private volatile boolean ctsBaselineSet;
+    private volatile Boolean previousCts;
+    private volatile Boolean pendingCts;
+    private volatile long pendingCtsSinceMs;
+    private volatile boolean receiveDetected;
+    private volatile boolean ctsEdgeSeen;
+    private volatile int ctsChangeCount;
+    private volatile boolean radioCtsReceiveWasActive;
+    private static final long CTS_SETTLING_MS = 10L;
 
     private final Runnable renewWakeLock = new Runnable() {
         @Override public void run() {
@@ -101,6 +271,14 @@ public class GatewayKeepAliveService extends Service {
         getSharedPreferences("orfeusz_gateway", MODE_PRIVATE).edit()
                 .putBoolean("radio_tx_active", false).apply();
         radioLogger = new DiagnosticLogger(this);
+        scheduledStandbyActive = getSharedPreferences("orfeusz_gateway", MODE_PRIVATE)
+                .getBoolean("gateway_schedule_standby", false);
+        if (getSharedPreferences("orfeusz_gateway", MODE_PRIVATE)
+                .getBoolean("zello_ptt_down", false)) {
+            try { sendBroadcast(new Intent("com.zello.ptt.up")); } catch (Exception ignored) { }
+            getSharedPreferences("orfeusz_gateway", MODE_PRIVATE).edit()
+                    .putBoolean("zello_ptt_down", false).putBoolean("radio_tx_active", false).apply();
+        }
         radioController = new GatewayRadioController(this, this::ensureRadioForeground);
         radioController.start();
         handler.post(checkGatewaySchedule);
@@ -154,6 +332,8 @@ public class GatewayKeepAliveService extends Service {
     private void setScheduleStandby(android.content.SharedPreferences prefs, boolean standby) {
         if (lastScheduleStandby == standby && prefs.getBoolean("gateway_schedule_standby", false) == standby) return;
         lastScheduleStandby = standby;
+        scheduledStandbyActive = standby;
+        if (standby) setZelloPtt(false, "Időzített üzemszünet");
         prefs.edit().putBoolean("gateway_schedule_standby", standby).apply();
         Intent event = new Intent(ACTION_SCHEDULE_STATE).setPackage(getPackageName());
         event.putExtra("standby", standby);
@@ -367,6 +547,7 @@ public class GatewayKeepAliveService extends Service {
     }
 
     @Override public void onDestroy() {
+        setZelloPtt(false, "Foreground service leállítása");
         if (radioController != null) {
             radioController.stop();
             radioController = null;

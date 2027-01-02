@@ -95,6 +95,14 @@ public class MainActivity extends Activity {
             GatewayRadioController controller = radioService.getRadioController();
             if (controller != null) {
                 activeAdapterName = controller.getActiveAdapterName();
+                zelloPttDown = radioService.isZelloPttDown();
+                ctsBaselineSet = radioService.isCtsBaselineSet();
+                previousCts = radioService.getPreviousCtsLevel();
+                receiveDetected = radioService.isReceiveDetected();
+                ctsEdgeSeen = radioService.hasCtsEdgeBeenSeen();
+                changeCount = radioService.getCtsChangeCount();
+                radioCtsReceiveWasActive = radioService.isRadioCtsReceiveWasActive();
+                radioService.setPapagajCtsMode(papagajModeActive || papagajDtmfLearning);
                 usbConnectCount = controller.getUsbConnectCount();
                 usbDisconnectCount = controller.getUsbDisconnectCount();
                 usbErrorCount = controller.getUsbErrorCount();
@@ -299,7 +307,9 @@ public class MainActivity extends Activity {
     private Boolean previousCts = null;
     private Boolean pendingCts = null;
     private long pendingCtsSinceMs = 0L;
+    private long lastCtsUiRefreshElapsed = 0L;
     private static final long CTS_SETTLING_MS = 10L;
+    private static final long CTS_UI_REFRESH_INTERVAL_MS = 200L;
     private static final long CTS_POLL_INTERVAL_MS = 10L;
     private int changeCount = 0;
     private int deltaCtsSamples = 0;
@@ -646,90 +656,54 @@ public class MainActivity extends Activity {
         }
     };
 
+    // UI-only CTS observer. Debounce and Zello PTT decisions live in
+    // GatewayKeepAliveService so they continue when this Activity is destroyed.
     private void handleCtsSample(boolean ctsLevel, boolean fromBle) {
-        if (isVoxHoldEnabled()) return;
-        // Ignore delayed samples from a transport that is no longer selected.
         if (fromBle != isBleRadioActive()) return;
-        if ((!fromBle && !hasUsbRadioConnection()) || (fromBle && !isBleRadioActive()) || ctsStatus == null) return;
+        if ((!fromBle && !hasUsbRadioConnection()) || (fromBle && !isBleRadioActive())
+                || ctsStatus == null || radioService == null) return;
 
-        boolean changed = false;
-        lastCtsError = "";
+        int serviceChangeCount = radioService.getCtsChangeCount();
+        boolean changed = serviceChangeCount != changeCount;
+        boolean oldReceive = receiveDetected;
+        changeCount = serviceChangeCount;
+        previousCts = radioService.getPreviousCtsLevel();
+        ctsBaselineSet = radioService.isCtsBaselineSet();
+        ctsEdgeSeen = radioService.hasCtsEdgeBeenSeen();
+        receiveDetected = radioService.isReceiveDetected();
+        zelloPttDown = radioService.isZelloPttDown();
 
-        // PTT interlock: while the radio is being keyed by Zello (RTS LOW),
-        // ignore CTS transitions. Track the live level as a fresh baseline so
-        // releasing RTS cannot replay stale CTS edges into Zello.
-        if ((rts != rtsActiveLow) || playbackPttActive) {
-            ctsBaselineSet = true;
-            previousCts = ctsLevel;
-            pendingCts = null;
-            receiveDetected = false;
-            releaseZelloPttIfNeeded();
-            updateCtsDisplay(true, "PTT-reteszelés: RTS aktív szint / rádió adás alatt a CTS nem vezérelheti a Zello PTT-t.");
-            return;
-        }
-
-        if (!ctsBaselineSet) {
-            // Startup sample is a baseline only; it must not create false RX.
-            ctsBaselineSet = true;
-            previousCts = ctsLevel;
-            pendingCts = null;
-            ctsEdgeSeen = false;
-            receiveDetected = false;
-            releaseZelloPttIfNeeded();
-        } else {
-            long now = android.os.SystemClock.elapsedRealtime();
-            if (previousCts != null && previousCts.booleanValue() == ctsLevel) {
-                pendingCts = null;
-            } else if (pendingCts == null || pendingCts.booleanValue() != ctsLevel) {
-                pendingCts = ctsLevel;
-                pendingCtsSinceMs = now;
-            } else if (now - pendingCtsSinceMs >= CTS_SETTLING_MS) {
-                // Accept only after the new CTS level remained stable for 10 ms.
-                previousCts = ctsLevel;
-                pendingCts = null;
-                changed = true;
-                changeCount++;
-                ctsAcceptedEdgeElapsed = SystemClock.elapsedRealtime();
-                boolean nextReceive = receiveOnHigh ? ctsLevel : !ctsLevel;
-                logDiagnostic("CTS", "CTS-szintváltás: " + bit(ctsLevel)
-                        + " | rádióvétel=" + (nextReceive ? "AKTÍV" : "KÉSZENLÉT"));
-                ctsEdgeSeen = true;
-                receiveDetected = nextReceive;
-
-                if (papagajModeActive || papagajDtmfLearning) {
-                    if (papagajAudioEngine != null) papagajAudioEngine.setReceive(nextReceive);
-                    if (zelloPttDown) sendZelloPtt(false);
-                } else if (nextReceive) {
-                    radioCtsReceiveWasActive = true;
-                    if (!zelloPttDown) sendZelloPtt(true);
-                } else {
-                    if (zelloPttDown) sendZelloPtt(false);
-                    // The handheld radio finished transmitting into the gateway.
-                    // Key the gateway radio and send the selected confirmation trill back over RF.
-                    if (radioCtsReceiveWasActive && radioToZelloConfirmEnabled
-                            && !papagajModeActive && !papagajDtmfLearning
-                            && !isVoxHoldEnabled() && !scheduledStandbyActive) {
-                        logDiagnostic("RÁDIÓ→ZELLO", "CTS RX aktív→inaktív él: RTS adás és trilla indul.");
-                        playRadioToZelloConfirmation();
-                    }
-                    radioCtsReceiveWasActive = false;
-                    if (zelloEchoMessageActive) prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
-                }
-
-                String stamp = new java.text.SimpleDateFormat("HH:mm:ss.SSS",
-                        java.util.Locale.getDefault()).format(new java.util.Date());
-                String oldText = eventLog.getText().toString();
-                eventLog.setText(stamp + "  #" + changeCount + "  CTS="
-                        + bit(ctsLevel) + " | RX=" + (receiveDetected ? "AKTÍV" : "INAKTÍV")
-                        + "\n" + oldText);
+        if (changed) {
+            ctsAcceptedEdgeElapsed = SystemClock.elapsedRealtime();
+            lastCtsError = "";
+            if ((papagajModeActive || papagajDtmfLearning) && papagajAudioEngine != null
+                    && oldReceive != receiveDetected) papagajAudioEngine.setReceive(receiveDetected);
+            if (!receiveDetected && radioCtsReceiveWasActive
+                    && radioToZelloConfirmEnabled && !papagajModeActive && !papagajDtmfLearning
+                    && !isVoxHoldEnabled() && !scheduledStandbyActive) {
+                logDiagnostic("RÁDIÓ→ZELLO", "CTS RX aktív→inaktív él: RTS adás és trilla indul.");
+                playRadioToZelloConfirmation();
             }
+            if (!receiveDetected && zelloEchoMessageActive)
+                prepareEchoRadioTransmit("CTS RX vége: Echo visszajátszás előkulcsolása");
+            radioCtsReceiveWasActive = receiveDetected;
+            String stamp = new java.text.SimpleDateFormat("HH:mm:ss.SSS",
+                    java.util.Locale.getDefault()).format(new java.util.Date());
+            String oldText = eventLog.getText().toString();
+            eventLog.setText(stamp + "  #" + changeCount + "  CTS="
+                    + bit(previousCts != null && previousCts)
+                    + " | RX=" + (receiveDetected ? "AKTÍV" : "INAKTÍV")
+                    + "\n" + oldText);
         }
 
-        updateCtsDisplay(true, changed
-                ? "CTS-szintváltás észlelve; Zello PTT frissítve."
-                : (ctsEdgeSeen
-                    ? "CTS figyelés aktív; nincs új szintváltás."
-                    : "Alapállapot rögzítve; valódi CTS-szintváltásra vár."));
+        long now = SystemClock.elapsedRealtime();
+        if (changed || now - lastCtsUiRefreshElapsed >= CTS_UI_REFRESH_INTERVAL_MS) {
+            updateCtsDisplay(previousCts != null,
+                    changed ? "CTS-szintváltás észlelve; a háttérszolgáltatás frissítette a Zello PTT-t."
+                            : (ctsEdgeSeen ? "CTS figyelés aktív; nincs új szintváltás."
+                            : "Alapállapot rögzítve; valódi CTS-szintváltásra vár."));
+            lastCtsUiRefreshElapsed = now;
+        }
     }
 
     private void stopCtsPolling() {
@@ -1919,6 +1893,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         pendingPapagajCodeKey = key;
         papagajDtmfLearning = true;
+        updateServicePapagajCtsMode();
 
         // If Papagaj is already running, reuse its AudioRecord/Goertzel decoder.
         // Never open a second microphone capture session over the active engine.
@@ -1974,6 +1949,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         handler.removeCallbacks(papagajDtmfLearningTimeout);
         papagajDtmfLearning = false;
         pendingPapagajCodeKey = null;
+        updateServicePapagajCtsMode();
         if (papagajAudioEngine != null && !papagajModeActive) {
             papagajAudioEngine.stop();
             papagajAudioEngine = null;
@@ -2269,6 +2245,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             papagajAudioEngine.setRepeaterEnabled(true);
             papagajAudioEngine.start();
             papagajModeActive = true;
+            updateServicePapagajCtsMode();
             papagajSavedStationIdEnabled = hourlyAnnouncementEnabled;
             papagajSavedWeatherEnabled = weatherAnnouncementEnabled;
             hourlyAnnouncementEnabled = false;
@@ -2300,6 +2277,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
             logDiagnostic("PAPAGAJ", "Papagáj mód aktiválva; Zello PTT és időjárás/Station ID tiltva.");
         } catch (Exception e) {
             papagajModeActive = false;
+            updateServicePapagajCtsMode();
             if (papagajAudioEngine != null) { papagajAudioEngine.stop(); papagajAudioEngine = null; }
             releasePapagajAudioWakeLock();
             setGatewayMicrophoneForeground(false);
@@ -2309,6 +2287,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void stopPapagajMode() {
         papagajModeActive = false;
+        updateServicePapagajCtsMode();
         handler.removeCallbacks(releaseVoxHoldTone);
         stopVoxHoldTone("Papagáj mód kikapcsolása");
         if (papagajAudioEngine != null) { papagajAudioEngine.stop(); papagajAudioEngine = null; }
@@ -2514,6 +2493,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private boolean isVoxHoldEnabled() {
         return gatewayPrefs != null && gatewayPrefs.getBoolean("vox_hold_enabled", false);
+    }
+
+    private void updateServicePapagajCtsMode() {
+        GatewayKeepAliveService service = radioService;
+        if (service != null) service.setPapagajCtsMode(papagajModeActive || papagajDtmfLearning);
     }
 
     private void toggleVoxHoldTest() {
@@ -8011,30 +7995,32 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
 
     private void sendZelloPtt(boolean down) {
         long pttRequestStarted = SystemClock.elapsedRealtime();
-        if (down && ctsAcceptedEdgeElapsed > 0L) {
-            long ctsToPtt = Math.max(0L, pttRequestStarted - ctsAcceptedEdgeElapsed);
-            logDiagnostic("IDŐZÍTÉS", "Elfogadott CTS-él → Zello PTT broadcast-kérés: " + ctsToPtt + " ms");
-            ctsAcceptedEdgeElapsed = 0L;
-        }
         if (down && scheduledStandbyActive) {
             logDiagnostic("IDŐZÍTŐ", "Zello PTT tiltva: időzített üzemszünet aktív.");
             return;
         }
+        GatewayKeepAliveService service = radioService;
+        if (service == null) {
+            if (!down) {
+                try { sendBroadcast(new Intent("com.zello.ptt.up")); } catch (Exception ignored) { }
+                zelloPttDown = false;
+            } else {
+                logDiagnostic("ZELLO-PTT-HIBA", "PTT nem indítható: a foreground service még nem kapcsolódott.");
+            }
+            return;
+        }
+        boolean wasDown = service.isZelloPttDown();
+        service.setZelloPtt(down, "Activity PTT-kérés");
+        zelloPttDown = service.isZelloPttDown();
+        if (wasDown == zelloPttDown) return;
         String action = down ? "com.zello.ptt.down" : "com.zello.ptt.up";
         if (down && hourlyAnnouncementActive) abortHourlyAnnouncementForExternalActivity("rádiós vétel / CTS PTT");
-        try {
-            sendBroadcast(new Intent(action));
-            zelloPttDown = down;
-            long localTransitionElapsed = Math.max(0L, SystemClock.elapsedRealtime() - pttRequestStarted);
-            logDiagnostic("IDŐZÍTÉS", "Zello PTT " + (down ? "lenyomás" : "elengedés")
-                    + " broadcast elküldésétől a helyi állapotfrissítésig: " + localTransitionElapsed + " ms");
-            markRadioTxActivity(down ? "CTS által indított Zello PTT kezdete" : "CTS által indított Zello PTT vége", down);
-            zelloStatus.setText(tr("Zello PTT teszt: elküldve → ") + action
-                    + "\nEz csak a broadcast elküldését jelzi, Zello-visszaigazolást nem.");
-        } catch (Exception e) {
-            zelloStatus.setText(tr("Zello broadcast hiba: ") + e.getClass().getSimpleName()
-                    + ": " + e.getMessage());
-        }
+        long localTransitionElapsed = Math.max(0L, SystemClock.elapsedRealtime() - pttRequestStarted);
+        logDiagnostic("IDŐZÍTÉS", "Zello PTT " + (down ? "lenyomás" : "elengedés")
+                + " háttérszolgáltatási átmenet: " + localTransitionElapsed + " ms");
+        markRadioTxActivity(down ? "CTS által indított Zello PTT kezdete" : "CTS által indított Zello PTT vége", down);
+        if (zelloStatus != null) zelloStatus.setText(tr("Zello PTT teszt: elküldve → ") + action
+                + "\nEz csak a broadcast elküldését jelzi, Zello-visszaigazolást nem.");
     }
 
     private void playRadioToZelloConfirmation() {
