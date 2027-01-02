@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import androidx.core.content.ContextCompat;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbManager;
@@ -811,13 +812,10 @@ public final class GatewayRadioController {
         IntentFilter usbFilter = new IntentFilter();
         usbFilter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         usbFilter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-        if (Build.VERSION.SDK_INT >= 33) {
-            service.registerReceiver(usbPermissionReceiver, permissionFilter, Context.RECEIVER_NOT_EXPORTED);
-            service.registerReceiver(usbConnectionReceiver, usbFilter, Context.RECEIVER_EXPORTED);
-        } else {
-            service.registerReceiver(usbPermissionReceiver, permissionFilter);
-            service.registerReceiver(usbConnectionReceiver, usbFilter);
-        }
+        ContextCompat.registerReceiver(
+                service, usbPermissionReceiver, permissionFilter, ContextCompat.RECEIVER_NOT_EXPORTED);
+        ContextCompat.registerReceiver(
+                service, usbConnectionReceiver, usbFilter, ContextCompat.RECEIVER_EXPORTED);
         receiversRegistered = true;
     }
 
