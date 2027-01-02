@@ -7,7 +7,8 @@ import android.media.AudioTrack;
 /** Low-latency VOX hold pilot. The static track can be prepared before a Zello message arrives. */
 public final class VoxHoldToneEngine {
     private static final int SAMPLE_RATE = 48000;
-    private static final int FREQUENCY_HZ = 5000;
+    /** The continuous tone used to keep the radio VOX open during Gateway playback. */
+    public static final int PILOT_FREQUENCY_HZ = 5000;
     private AudioTrack track;
     private volatile int volumePercent = 5;
 
@@ -29,7 +30,7 @@ public final class VoxHoldToneEngine {
         final int samples = SAMPLE_RATE / 10; // 100 ms loop
         short[] pcm = new short[samples];
         for (int i = 0; i < samples; i++) {
-            pcm[i] = (short) Math.round(Math.sin(2.0 * Math.PI * FREQUENCY_HZ * i / SAMPLE_RATE) * 32767.0);
+            pcm[i] = (short) Math.round(Math.sin(2.0 * Math.PI * PILOT_FREQUENCY_HZ * i / SAMPLE_RATE) * 32767.0);
         }
         AudioTrack created = null;
         try {
