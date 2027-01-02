@@ -21,7 +21,7 @@ public final class PapagajAudioEngine {
     private static final int VOX_PILOT_SCAN_MAX_HZ = VoxHoldToneEngine.PILOT_FREQUENCY_HZ + 200;
     private static final int VOX_PILOT_SCAN_STEP_HZ = 50;
     private static final double VOX_PILOT_MIN_POWER_FRACTION = 0.62;
-    private static final long VOX_REARM_GUARD_MS = 1200L;
+    private static final long VOX_REARM_GUARD_MS = 500L;
 
     public interface Listener {
         void onPttRequest(boolean transmit);
