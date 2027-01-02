@@ -8,6 +8,7 @@ import android.os.Handler;
 import java.util.List;
 
 /** API-26-only audio playback observer, isolated so Android 6/7 never resolve API-26 types. */
+@android.annotation.TargetApi(26)
 final class PlaybackMonitorApi26 {
     interface Listener {
         void onRelevantPlaybackCountChanged(int count);
