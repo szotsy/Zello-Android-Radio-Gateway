@@ -20,9 +20,15 @@ import com.videotourzala.zellogateway.bleengine.Ch9143BleUartEngine;
 import com.videotourzala.zellogateway.usbengine.UsbUartAdapterBackend;
 import com.videotourzala.zellogateway.usbengine.UsbUartEngine;
 
+import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -59,8 +65,12 @@ public final class GatewayRadioController {
     private static final long CTS_POLL_INTERVAL_MS = 10L;
     private static final int USB_RECOVERY_ERROR_THRESHOLD = 3;
     private static final long USB_RECOVERY_COOLDOWN_MS = 10000L;
+    private static final long USB_OWNER_CONFLICT_LOG_INTERVAL_MS = 30000L;
+    private static final Object PROCESS_USB_OWNER_LOCK = new Object();
+    private static GatewayRadioController processUsbOwner;
 
     private final GatewayKeepAliveService service;
+    private final String controllerInstanceId = UUID.randomUUID().toString();
     private final Context context;
     private final Host host;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -93,6 +103,9 @@ public final class GatewayRadioController {
 
     private ScheduledExecutorService ctsExecutor;
     private ScheduledFuture<?> ctsFuture;
+    private RandomAccessFile usbOwnershipFile;
+    private FileLock usbOwnershipLock;
+    private volatile long lastUsbOwnerConflictLogElapsed;
     private boolean started;
     private boolean receiversRegistered;
 
@@ -177,6 +190,7 @@ public final class GatewayRadioController {
         started = true;
         stopping = false;
         registerReceivers();
+        log("RADIO-CONTROLLER", "Rádióvezérlő elindult; controller=" + controllerInstanceId);
         handler.post(reconnectWatchdog);
         handler.postDelayed(hostHealthWatchdog, USB_HEALTH_INTERVAL_MS);
     }
@@ -325,29 +339,48 @@ public final class GatewayRadioController {
         UsbDevice device = driver.getDevice();
         UsbDeviceConnection connection = null;
         UsbSerialPort openedPort = null;
+        boolean ownerUnavailable = false;
         try {
-            host.ensureRadioForeground();
             synchronized (portLock) {
+                if (stopping || bleEngine.isConnected() || isUsbConnected()) return;
                 closeUsbLocked();
-                connection = usbManager.openDevice(device);
-                if (connection == null) throw new IllegalStateException("Nem sikerült megnyitni az USB-eszközt.");
-                UsbUartAdapterBackend backend = usbEngine.findBackend(device.getVendorId(), device.getProductId());
-                if (backend == null) throw new IllegalStateException("Nincs regisztrált USB-UART backend ehhez az adapterhez");
-                openedPort = usbEngine.openPort(backend, driver, connection, 19200);
-                usbConnection = connection;
-                port = openedPort;
-                activeUsbDevice = device;
-                activeBackend = backend;
-                activeAdapterName = backend.getProfile().getDisplayName();
-                radioTransmitting = false;
-                consecutiveCtsErrors = 0;
-                lastCtsError = "";
-                usbConnectCount++;
-                lastUsbEvent = activeAdapterName + " csatlakoztatva: " + device.getDeviceName();
+                if (!acquireUsbOwnershipLocked()) {
+                    ownerUnavailable = true;
+                } else {
+                    host.ensureRadioForeground();
+                    connection = usbManager.openDevice(device);
+                    if (connection == null) throw new IllegalStateException("Nem sikerült megnyitni az USB-eszközt.");
+                    UsbUartAdapterBackend backend = usbEngine.findBackend(device.getVendorId(), device.getProductId());
+                    if (backend == null) throw new IllegalStateException("Nincs regisztrált USB-UART backend ehhez az adapterhez");
+                    openedPort = usbEngine.openPort(backend, driver, connection, 19200);
+                    usbConnection = connection;
+                    port = openedPort;
+                    activeUsbDevice = device;
+                    activeBackend = backend;
+                    activeAdapterName = backend.getProfile().getDisplayName();
+                    radioTransmitting = false;
+                    consecutiveCtsErrors = 0;
+                    lastCtsError = "";
+                    usbConnectCount++;
+                    lastUsbEvent = activeAdapterName + " csatlakoztatva: " + device.getDeviceName();
+                }
+            }
+            if (ownerUnavailable) {
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (lastUsbOwnerConflictLogElapsed == 0L
+                        || now - lastUsbOwnerConflictLogElapsed >= USB_OWNER_CONFLICT_LOG_INTERVAL_MS) {
+                    lastUsbOwnerConflictLogElapsed = now;
+                    lastUsbEvent = "USB-adaptert egy másik Orfeusz vezérlő használja";
+                    log("USB-FOGLALTSÁG", "A(z) " + device.getDeviceName()
+                            + " adaptert egy másik folyamat vagy vezérlő már birtokolja; második megnyitás tiltva.");
+                }
+                notifyAdapterChanged();
+                return;
             }
             service.onRadioTransportConnected("USB UART csatlakozott");
             log("USB", lastUsbEvent + " VID:PID="
-                    + String.format(java.util.Locale.US, "%04X:%04X", device.getVendorId(), device.getProductId()));
+                    + String.format(java.util.Locale.US, "%04X:%04X", device.getVendorId(), device.getProductId())
+                    + "; controller=" + controllerInstanceId);
             log("USB", "Az UART megnyitása és az RTS vételi készenléti állapotának beállítása sikeres.");
             notifyAdapterChanged();
             Listener current = listener;
@@ -375,6 +408,7 @@ public final class GatewayRadioController {
                 usbConnection = null;
                 activeUsbDevice = null;
                 activeBackend = null;
+                releaseUsbOwnershipLocked();
             }
             log("USB-HIBA", e.getClass().getSimpleName() + ": " + e.getMessage());
             notifyAdapterChanged();
@@ -440,6 +474,58 @@ public final class GatewayRadioController {
         });
     }
 
+    /**
+     * Acquires exclusive ownership for this application's USB-UART adapter.
+     * The in-process guard prevents overlapping Java FileLocks; the OS file
+     * lock also protects against a second Android process of the same app.
+     * Must be called while holding portLock.
+     */
+    private boolean acquireUsbOwnershipLocked() throws IOException {
+        synchronized (PROCESS_USB_OWNER_LOCK) {
+            if (processUsbOwner != null && processUsbOwner != this) return false;
+            if (usbOwnershipLock != null && usbOwnershipLock.isValid()) {
+                processUsbOwner = this;
+                return true;
+            }
+            releaseUsbOwnershipLocked();
+            File lockPath = new File(context.getFilesDir(), "orfeusz-radio-usb-owner.lock");
+            RandomAccessFile lockFile = new RandomAccessFile(lockPath, "rw");
+            try {
+                FileLock lock;
+                try {
+                    lock = lockFile.getChannel().tryLock();
+                } catch (OverlappingFileLockException alreadyLockedInThisProcess) {
+                    lockFile.close();
+                    return false;
+                }
+                if (lock == null) {
+                    lockFile.close();
+                    return false;
+                }
+                usbOwnershipFile = lockFile;
+                usbOwnershipLock = lock;
+                processUsbOwner = this;
+                return true;
+            } catch (IOException e) {
+                try { lockFile.close(); } catch (IOException ignored) { }
+                throw e;
+            }
+        }
+    }
+
+    /** Must be called while holding portLock. */
+    private void releaseUsbOwnershipLocked() {
+        synchronized (PROCESS_USB_OWNER_LOCK) {
+            FileLock lock = usbOwnershipLock;
+            RandomAccessFile lockFile = usbOwnershipFile;
+            usbOwnershipLock = null;
+            usbOwnershipFile = null;
+            if (processUsbOwner == this) processUsbOwner = null;
+            try { if (lock != null && lock.isValid()) lock.release(); } catch (IOException ignored) { }
+            try { if (lockFile != null) lockFile.close(); } catch (IOException ignored) { }
+        }
+    }
+
     private void closeUsbLocked() {
         try { if (port != null) port.close(); } catch (Exception ignored) { }
         port = null;
@@ -453,6 +539,7 @@ public final class GatewayRadioController {
         } else {
             radioTransmitting = false;
         }
+        releaseUsbOwnershipLocked();
     }
 
     public void restartUsb() {
@@ -761,6 +848,7 @@ public final class GatewayRadioController {
     public void stop() {
         if (stopping) return;
         stopping = true;
+        log("RADIO-CONTROLLER", "Rádióvezérlő leállítása; controller=" + controllerInstanceId);
         service.onRadioTransportDisconnected("Rádiószolgáltatás hardverleállítása");
         listener = null;
         handler.removeCallbacks(reconnectWatchdog);
