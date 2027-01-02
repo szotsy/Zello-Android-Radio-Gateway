@@ -644,7 +644,7 @@ public final class GatewayRadioController {
                     notifyAdapterChanged();
                     Listener current = listener;
                     if (current != null) current.onBleDisconnected(reason, usbAvailable);
-                    if (!usbAvailable) handler.postDelayed(this::refreshUsbOnMain, 300L);
+                    if (!usbAvailable) handler.postDelayed(this::refreshUsb, 300L);
                 });
             }
 
