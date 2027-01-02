@@ -177,73 +177,75 @@ jobs:
           test "$APK_CODE" = "$SOURCE_CODE" || { echo "::error::APK versionCode $APK_CODE does not match source $SOURCE_CODE"; exit 1; }
           echo "Verified APK version $APK_VERSION ($APK_CODE)."
 
-      - name: Prepare complete four-language release notes
+      - name: Generate release notes from actual changes in all four languages
         id: notes
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.tag }}
           SOURCE_COMMIT: ${{ steps.source.outputs.source_commit }}
+        shell: bash
         run: |
           set -euo pipefail
-          PREVIOUS_TAG="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --jq '[.[] | select(.draft == false) | .tag_name] | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))) | sort_by(split(".") | map(tonumber)) | .[-1] // empty')"
-          if [[ -z "$PREVIOUS_TAG" ]]; then
-            echo "::error::Could not determine previous published release tag."
-            exit 1
-          fi
-          echo "Changes included since $PREVIOUS_TAG through $SOURCE_COMMIT"
+
+          # Select the newest published semantic-version release strictly older
+          # than the version being published. This also handles reruns of an
+          # already existing pre-release without comparing the tag to itself.
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft == false) | .tag_name' \
+            > "$RUNNER_TEMP/published-release-tags.txt"
+          mapfile -t PUBLISHED_TAGS < "$RUNNER_TEMP/published-release-tags.txt"
+          PREVIOUS_TAG="$(python3 - "$VERSION" "${PUBLISHED_TAGS[@]}" <<'PY'
+          import re
+          import sys
+
+          def version_tuple(value):
+              if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
+                  return None
+              return tuple(int(part) for part in value.split("."))
+
+          current = version_tuple(sys.argv[1])
+          candidates = []
+          for tag in sys.argv[2:]:
+              parsed = version_tuple(tag)
+              if parsed is not None and parsed < current:
+                  candidates.append((parsed, tag))
+
+          if not candidates:
+              raise SystemExit(
+                  f"No published release older than {sys.argv[1]} was found."
+              )
+          print(max(candidates)[1])
+          PY
+          )"
+
+          echo "Generating notes for $VERSION from $PREVIOUS_TAG to $SOURCE_COMMIT."
           git fetch --no-tags origin "refs/tags/$PREVIOUS_TAG:refs/tags/$PREVIOUS_TAG"
-          cat > "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt" <<'NOTES'
-          MAGYAR
-          **Újdonságok és fejlesztések**
-          - CH914x BLE-UART támogatás: eszközkeresés, csatlakozás, RTS-adásvezérlés és CTS-visszajelzés.
-          - Egységes BLE/USB adaptervezérlés; a meglévő USB-UART működés megőrzése és az adapterváltások kezelése.
-          - BLE-kapcsolat és jelerősség követése, megbízhatóbb GATT-kommunikáció és PTT-állapot-helyreállítás.
-          - A távoli kezelőfelületen BLE-vezérlés, BLE-eszköz jelszint és a kapuállomás aktív hálózatának (Wi-Fi/mobil) erősségjelzése.
-          - VOX beállítási és tesztelési útmutató, headset-állapot felismerése, valamint pontosabb PTT/CTS/RTS időzítési diagnosztika.
-          - Papagáj mód hangfeldolgozásának fejlesztése: AGC, look-ahead limiter, zajcsökkentés és beszéd/digitális rádió hangprofilok.
-          - Bluetooth- és helymeghatározási engedélyek, első indítási engedélyezési folyamat és tájékoztatók javítása.
-          - Távoli felület, hálózati állapot és BLE-funkciók fordításainak bővítése.
-          - Stabilitási javítások a PTT-állapotok, BLE-kapcsolat, újracsatlakozás és Activity-életciklus kezelésében.
-          
-          ANGOL
-          **New features and improvements**
-          - CH914x BLE-UART support: device discovery, connection, RTS transmit control and CTS feedback.
-          - Unified BLE/USB adapter control while preserving the existing USB-UART implementation and handling adapter switching.
-          - BLE connection and signal monitoring, more reliable GATT communication and PTT state recovery.
-          - Remote interface improvements: BLE controls, BLE device signal level and the gateway's active Wi-Fi/mobile network signal quality.
-          - Improved VOX setup and test guidance, headset-state detection, and more precise PTT/CTS/RTS timing diagnostics.
-          - Papagaj audio processing improvements: AGC, look-ahead limiter, noise reduction, and speech/digital-radio audio profiles.
-          - Improved Bluetooth and location permissions, first-launch permission onboarding and guidance.
-          - Expanded translations for remote interface, network status and BLE features.
-          - Stability improvements for PTT state, BLE connectivity, reconnection and Activity lifecycle handling.
-          
-          DEUTSCH
-          **Neue Funktionen und Verbesserungen**
-          - CH914x-BLE-UART-Unterstützung: Gerätesuche, Verbindung, RTS-Sendesteuerung und CTS-Rückmeldung.
-          - Einheitliche BLE-/USB-Adaptersteuerung bei unveränderter bestehender USB-UART-Implementierung und verbesserter Adapterumschaltung.
-          - Überwachung der BLE-Verbindung und Signalstärke, zuverlässigere GATT-Kommunikation und Wiederherstellung des PTT-Status.
-          - Verbesserte Remote-Oberfläche mit BLE-Steuerung, BLE-Signalstärke und Anzeige der aktiven WLAN-/Mobilfunk-Signalqualität des Gateways.
-          - Verbesserte VOX-Einrichtung und Testhinweise, Headset-Erkennung sowie genauere PTT-/CTS-/RTS-Zeitdiagnose.
-          - Verbesserte Audioverarbeitung im Papagaj-Modus: AGC, Look-ahead-Limiter, Rauschunterdrückung und Audioprofile für Sprache und Digitalfunk.
-          - Verbesserte Bluetooth- und Standortberechtigungen sowie Berechtigungsdialoge beim ersten Start.
-          - Erweiterte Übersetzungen für Remote-Oberfläche, Netzwerkstatus und BLE-Funktionen.
-          - Stabilitätsverbesserungen bei PTT-Status, BLE-Verbindung, Wiederverbindung und Activity-Lifecycle.
-          
-          РУССКИЙ
-          **Новые функции и улучшения**
-          - Поддержка BLE-UART CH914x: поиск устройств, подключение, управление передачей через RTS и получение состояния CTS.
-          - Единое управление BLE/USB-адаптерами с сохранением существующей реализации USB-UART и корректным переключением адаптеров.
-          - Контроль BLE-подключения и уровня сигнала, более надёжная работа GATT и восстановление состояния PTT.
-          - Улучшенный удалённый интерфейс: управление BLE, уровень сигнала BLE-устройства и качество активного Wi-Fi/мобильного сигнала шлюза.
-          - Улучшены настройка и проверка VOX, обнаружение гарнитуры и диагностика времени переключения PTT/CTS/RTS.
-          - Улучшена обработка звука в режиме «Папагай»: AGC, упреждающий лимитер, шумоподавление и профили для речи/цифрового радио.
-          - Улучшены разрешения Bluetooth и геолокации, а также запрос разрешений при первом запуске.
-          - Расширены переводы удалённого интерфейса, сетевого состояния и функций BLE.
-          - Повышена стабильность PTT, BLE-соединения, повторного подключения и обработки жизненного цикла Activity.
-          NOTES
-          python scripts/format_release_notes.py "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
-          test -s "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
-          echo "notes_file=$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt" >> "$GITHUB_OUTPUT"
+          git merge-base --is-ancestor "$PREVIOUS_TAG" "$SOURCE_COMMIT" || {
+            echo "::error::Previous release tag $PREVIOUS_TAG is not an ancestor of $SOURCE_COMMIT."
+            exit 1
+          }
+
+          python3 scripts/generate_release_notes.py \
+            --from-ref "$PREVIOUS_TAG" \
+            --to-ref "$SOURCE_COMMIT" \
+            --repository "$GITHUB_REPOSITORY" \
+            --output "$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
+
+          RELEASE_NOTES_FILE="$RUNNER_TEMP/RELEASE_NOTES_$VERSION.txt"
+          python3 scripts/format_release_notes.py "$RELEASE_NOTES_FILE"
+          test -s "$RELEASE_NOTES_FILE"
+
+          # Fail closed if the established four-language collapsible layout changes.
+          for heading in "🇭🇺 Magyar" "🇬🇧 English" "🇩🇪 Deutsch" "🇷🇺 Русский"; do
+            section_count="$(grep -Fxc "<summary><strong>$heading</strong></summary>" "$RELEASE_NOTES_FILE" || true)"
+            if [[ "$section_count" != "1" ]]; then
+              echo "::error::Expected exactly one formatted release-notes section for: $heading"
+              exit 1
+            fi
+          done
+
+          echo "Verified all four release-note sections."
+          echo "notes_file=$RELEASE_NOTES_FILE" >> "$GITHUB_OUTPUT"
 
       - name: Publish signed pre-release or release
         env:
