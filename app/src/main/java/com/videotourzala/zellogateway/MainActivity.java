@@ -3773,18 +3773,18 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // Older/non-collapsible releases may contain plain multilingual text.
         if (selected.isEmpty()) selected = raw;
         selected = selected
-                .replaceAll("(?i)<br\\s*/?>", "\\n")
+                .replaceAll("(?i)<br\\s*/?>", "\n")
                 .replaceAll("(?i)<li\\b[^>]*>", "• ")
-                .replaceAll("(?i)</li\\s*>", "\\n")
-                .replaceAll("(?i)</p\\s*>", "\\n")
-                .replaceAll("(?i)</h[1-6]\\s*>", "\\n")
-                .replaceAll("(?i)</details\\s*>", "\\n")
+                .replaceAll("(?i)</li\\s*>", "\n")
+                .replaceAll("(?i)</p\\s*>", "\n")
+                .replaceAll("(?i)</h[1-6]\\s*>", "\n")
+                .replaceAll("(?i)</details\\s*>", "\n")
                 .replaceAll("(?i)<[^>]*>", "")
                 .replace("&nbsp;", " ")
                 .replace("&amp;", "&")
                 .replace("&lt;", "<")
                 .replace("&gt;", ">")
-                .replace("&quot;", "\\\"")
+                .replace("&quot;", "\"")
                 .replace("&#39;", "'");
         selected = android.text.Html.fromHtml(selected, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
         selected = selected.replaceAll("(?m)^\\s*#{1,6}\\s*", "")
