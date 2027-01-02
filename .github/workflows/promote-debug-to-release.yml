@@ -160,6 +160,23 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/Orfeusz.Gateway_v${{ steps.version.outputs.tag }}.apk"
           sha256sum "$RUNNER_TEMP/Orfeusz.Gateway_v${{ steps.version.outputs.tag }}.apk" > "$RUNNER_TEMP/Orfeusz.Gateway_v${{ steps.version.outputs.tag }}.apk.sha256"
 
+      - name: Verify APK internal version matches release version
+        shell: bash
+        env:
+          EXPECTED_VERSION: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          APK="$RUNNER_TEMP/Orfeusz.Gateway_v$EXPECTED_VERSION.apk"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          APK_VERSION="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")"
+          APK_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
+          SOURCE_VERSION="$(sed -n 's/.*VERSION_NAME = "\([^"]*\)".*/\1/p' app/src/main/java/com/videotourzala/zellogateway/AppVersion.java)"
+          SOURCE_CODE="$(sed -n 's/.*VERSION_CODE = \([0-9][0-9]*\).*/\1/p' app/src/main/java/com/videotourzala/zellogateway/AppVersion.java)"
+          test "$APK_VERSION" = "$EXPECTED_VERSION" || { echo "::error::APK versionName $APK_VERSION does not match release $EXPECTED_VERSION"; exit 1; }
+          test "$SOURCE_VERSION" = "$EXPECTED_VERSION" || { echo "::error::Source version $SOURCE_VERSION does not match release $EXPECTED_VERSION"; exit 1; }
+          test "$APK_CODE" = "$SOURCE_CODE" || { echo "::error::APK versionCode $APK_CODE does not match source $SOURCE_CODE"; exit 1; }
+          echo "Verified APK version $APK_VERSION ($APK_CODE)."
+
       - name: Prepare complete four-language release notes
         id: notes
         env:
