@@ -199,7 +199,7 @@ jobs:
           import sys
 
           def version_tuple(value):
-              if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+", value):
+              if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value):
                   return None
               return tuple(int(part) for part in value.split("."))
 
