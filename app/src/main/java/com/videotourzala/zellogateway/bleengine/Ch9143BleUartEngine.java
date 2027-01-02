@@ -1,7 +1,6 @@
 package com.videotourzala.zellogateway.bleengine;
 
 import android.Manifest;
-import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
@@ -216,13 +215,14 @@ public final class Ch9143BleUartEngine {
         }
     }
 
-    @SuppressLint("MissingPermission")
     public void stopScan() {
         if (!scanning) return;
         try {
             if (scanner != null && hasPermission(Manifest.permission.BLUETOOTH_SCAN)) {
                 scanner.stopScan(scanCallback);
             }
+        } catch (SecurityException ignored) {
+            // Permission may be revoked after the explicit check.
         } catch (Exception ignored) { }
         scanning = false;
         scanner = null;
@@ -305,6 +305,9 @@ public final class Ch9143BleUartEngine {
             main.removeCallbacks(disconnectTimeout);
             main.postDelayed(disconnectTimeout, DISCONNECT_TIMEOUT_MS);
             current.disconnect();
+        } catch (SecurityException e) {
+            closeGatt();
+            notifyDisconnected("Bluetooth-leválasztási engedély hiányzik: " + e.getMessage());
         } catch (Exception e) {
             closeGatt();
             notifyDisconnected("BLE leválasztási hiba: " + e.getMessage());
@@ -335,7 +338,11 @@ public final class Ch9143BleUartEngine {
             writeBusy = false;
         }
         if (previous != null) {
-            try { previous.close(); } catch (Exception ignored) { }
+            try {
+                previous.close();
+            } catch (SecurityException ignored) {
+                // GATT is already detached locally; the platform may have revoked permission.
+            } catch (Exception ignored) { }
         }
     }
 
@@ -355,9 +362,11 @@ public final class Ch9143BleUartEngine {
                 return;
             }
             if (newState == android.bluetooth.BluetoothProfile.STATE_CONNECTED) {
-                try { source.readRemoteRssi(); } catch (Exception ignored) { }
+                try { source.readRemoteRssi(); } catch (SecurityException ignored) { } catch (Exception ignored) { }
                 try {
                     if (!source.discoverServices()) failConnection(source, "A BLE szolgáltatások keresése nem indítható.");
+                } catch (SecurityException e) {
+                    failConnection(source, "Bluetooth engedély hiányzik a BLE szolgáltatások kereséséhez: " + e.getMessage());
                 } catch (Exception e) {
                     failConnection(source, "BLE szolgáltatásfelderítési hiba: " + e.getMessage());
                 }
@@ -410,6 +419,8 @@ public final class Ch9143BleUartEngine {
                 if (!source.writeDescriptor(descriptor)) {
                     failConnection(source, "A BLE UART értesítésre feliratkozás nem indítható.");
                 }
+            } catch (SecurityException e) {
+                failConnection(source, "Bluetooth engedély hiányzik a BLE értesítések beállításához: " + e.getMessage());
             } catch (Exception e) {
                 failConnection(source, "BLE inicializálási hiba: " + e.getMessage());
             }
@@ -437,6 +448,8 @@ public final class Ch9143BleUartEngine {
                         if (!source.writeDescriptor(modemDescriptor)) {
                             failConnection(source, "A CTS/MODEM értesítésre feliratkozás nem indítható.");
                         }
+                    } catch (SecurityException e) {
+                        failConnection(source, "Bluetooth engedély hiányzik a CTS/MODEM értesítéshez: " + e.getMessage());
                     } catch (Exception e) {
                         failConnection(source, "CTS/MODEM értesítés inicializálási hiba: " + e.getMessage());
                     }
@@ -559,6 +572,9 @@ public final class Ch9143BleUartEngine {
             boolean started;
             try {
                 started = gatt.writeCharacteristic(target);
+            } catch (SecurityException e) {
+                started = false;
+                error("Bluetooth engedély hiányzik a BLE UART íráshoz: " + e.getMessage());
             } catch (Exception e) {
                 started = false;
                 error("A BLE UART írás nem indítható: " + e.getMessage());
