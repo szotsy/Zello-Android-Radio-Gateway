@@ -100,8 +100,8 @@ def render(repository: str, commits: list[tuple[str, str]]) -> str:
         # Keep the original commit title verbatim (apart from HTML-safe escaping).
         safe_subject = (
             html.escape(subject, quote=False)
-            .replace("[", "\\\\[")
-            .replace("]", "\\\\]")
+            .replace("[", r"\\[")
+            .replace("]", r"\\]")
         )
         bullets.append(f"- [{safe_subject}]({base_url}/{sha}) (`{sha[:7]}`)")
 
