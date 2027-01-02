@@ -486,6 +486,7 @@ public final class GatewayRadioController {
                 if (!bleEngine.setRts(transmit, activeLow))
                     throw new IllegalStateException("A BLE RTS-parancs nem került a GATT-küldési sorba");
                 radioTransmitting = transmit;
+                service.onRadioPttStateChanged(transmit);
                 return false;
             }
             if (port == null || usbConnection == null || activeBackend == null)

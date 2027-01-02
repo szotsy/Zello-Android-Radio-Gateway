@@ -140,6 +140,10 @@ public class GatewayKeepAliveService extends Service {
     }
 
     public void onRadioCtsError(String error, int consecutiveErrors) {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            handler.post(() -> onRadioCtsError(error, consecutiveErrors));
+            return;
+        }
         setZelloPtt(false, "CTS-olvasási hiba: " + consecutiveErrors);
         resetCtsTracking();
         if (consecutiveErrors == 1 || consecutiveErrors >= 3)

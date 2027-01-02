@@ -671,7 +671,14 @@ public class MainActivity extends Activity {
         ctsBaselineSet = radioService.isCtsBaselineSet();
         ctsEdgeSeen = radioService.hasCtsEdgeBeenSeen();
         receiveDetected = radioService.isReceiveDetected();
+        boolean wasZelloPttDown = zelloPttDown;
         zelloPttDown = radioService.isZelloPttDown();
+        if (wasZelloPttDown != zelloPttDown) {
+            if (zelloPttDown && hourlyAnnouncementActive)
+                abortHourlyAnnouncementForExternalActivity("háttérszolgáltatás CTS-alapú Zello PTT");
+            markRadioTxActivity(zelloPttDown ? "CTS által indított Zello PTT kezdete"
+                    : "CTS által indított Zello PTT vége", zelloPttDown);
+        }
 
         if (changed) {
             ctsAcceptedEdgeElapsed = SystemClock.elapsedRealtime();
@@ -736,6 +743,7 @@ public class MainActivity extends Activity {
                 GatewayRadioController controller = getRadioController();
                 if (controller == null) return;
                 activeAdapterName = controller.getActiveAdapterName();
+                zelloPttDown = radioService.isZelloPttDown();
                 usbConnectCount = controller.getUsbConnectCount();
                 usbDisconnectCount = controller.getUsbDisconnectCount();
                 usbErrorCount = controller.getUsbErrorCount();
