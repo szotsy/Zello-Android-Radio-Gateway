@@ -1076,8 +1076,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean notificationsEnabled() {
-        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-        return nm == null || nm.areNotificationsEnabled();
+        return androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled();
     }
 
     private boolean hasNotificationPermission() {
@@ -2007,7 +2006,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         // If Papagaj is already running, reuse its AudioRecord/Goertzel decoder.
         // Never open a second microphone capture session over the active engine.
         if (!papagajModeActive) {
-            papagajAudioEngine = new PapagajAudioEngine(new PapagajAudioEngine.Listener() {
+            papagajAudioEngine = new PapagajAudioEngine(this, new PapagajAudioEngine.Listener() {
                 @Override public void onPttRequest(boolean transmit) { /* DTMF tanítás alatt nincs adás. */ }
                 @Override public void onRogerRequested() { }
                 @Override public void onDtmf(String digits) {
@@ -3760,7 +3759,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         java.util.regex.Matcher matcher = blockPattern.matcher(raw);
         while (matcher.find()) {
             String heading = matcher.group(1).replaceAll("<[^>]*>", "").trim();
-            heading = android.text.Html.fromHtml(heading, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+            heading = androidx.core.text.HtmlCompat.fromHtml(heading, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim();
             for (String label : labels) {
                 if (heading.contains(label)) {
                     selected = matcher.group(2);
@@ -3786,7 +3785,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                 .replace("&gt;", ">")
                 .replace("&quot;", "\"")
                 .replace("&#39;", "'");
-        selected = android.text.Html.fromHtml(selected, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
+        selected = androidx.core.text.HtmlCompat.fromHtml(selected, androidx.core.text.HtmlCompat.FROM_HTML_MODE_LEGACY).toString();
         selected = selected.replaceAll("(?m)^\\s*#{1,6}\\s*", "")
                 .replaceAll("\\*\\*(.*?)\\*\\*", "$1")
                 .replaceAll("(?m)^\\s*[-*]\\s+", "• ")
@@ -5854,8 +5853,15 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                             || header[10] != 'V' || header[11] != 'E') {
                         throw new java.io.IOException("Csak valódi WAV fájl választható.");
                     }
-                    byte[] wavBytes = java.nio.file.Files.readAllBytes(temp.toPath());
-                    decodeWavToRogerPcm(wavBytes);
+                    java.io.ByteArrayOutputStream wavBytesOutput = new java.io.ByteArrayOutputStream();
+                    try (java.io.InputStream wavInput = new java.io.FileInputStream(temp)) {
+                        byte[] wavChunk = new byte[8192];
+                        int wavRead;
+                        while ((wavRead = wavInput.read(wavChunk)) != -1) {
+                            wavBytesOutput.write(wavChunk, 0, wavRead);
+                        }
+                    }
+                    decodeWavToRogerPcm(wavBytesOutput.toByteArray());
                 }
                 if (!temp.renameTo(target)) {
                     try (java.io.InputStream copy = new java.io.FileInputStream(temp);
@@ -6901,7 +6907,7 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         }
         if (!usbManager.hasPermission(driver.getDevice())) {
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= 31) flags |= 0x02000000; // FLAG_MUTABLE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
             // Android 14 blocks mutable PendingIntents wrapping implicit intents.
             // The USB manager still supplies the permission result extras.
             Intent permissionIntent = new Intent(ACTION_USB_PERMISSION);
@@ -7647,8 +7653,10 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
                     if (outputs.length() > 0) outputs.append(" | ");
                     outputs.append("type=").append(device.getType())
                             .append("; product=").append(device.getProductName())
-                            .append("; id=").append(device.getId())
-                            .append("; address=").append(device.getAddress());
+                            .append("; id=").append(device.getId());
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        outputs.append("; address=").append(device.getAddress());
+                    }
                 }
             }
             logDiagnostic("TTS-AUDIO-ROUTE", stage + "; mode=" + manager.getMode()
