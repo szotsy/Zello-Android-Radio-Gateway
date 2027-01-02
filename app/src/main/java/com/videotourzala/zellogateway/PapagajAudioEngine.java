@@ -1,5 +1,8 @@
 package com.videotourzala.zellogateway;
 
+import android.Manifest;
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
@@ -33,6 +36,7 @@ public final class PapagajAudioEngine {
         default void onForwardedMessageComplete() { }
     }
 
+    private final Context appContext;
     private final Listener listener;
     private volatile boolean running;
     private volatile boolean receiving;
@@ -70,8 +74,10 @@ public final class PapagajAudioEngine {
     private boolean dtmfToneActive;
     private final java.util.concurrent.atomic.AtomicBoolean forwarding = new java.util.concurrent.atomic.AtomicBoolean(false);
 
-    public PapagajAudioEngine(Listener listener) {
+    public PapagajAudioEngine(Context context, Listener listener) {
+        if (context == null) throw new IllegalArgumentException("Context required");
         if (listener == null) throw new IllegalArgumentException("Listener required");
+        this.appContext = context.getApplicationContext();
         this.listener = listener;
     }
 
@@ -118,6 +124,10 @@ public final class PapagajAudioEngine {
 
     private void startCaptureLocked() throws Exception {
         if (!running || (captureThread != null && captureThread.isAlive())) return;
+        if (appContext.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            throw new SecurityException("A mikrofonengedély nincs megadva.");
+        }
         int min = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (min <= 0) throw new IllegalStateException("AudioRecord buffer size unavailable: " + min);
