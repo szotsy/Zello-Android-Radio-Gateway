@@ -8590,8 +8590,14 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         gatewayShuttingDown = true;
 
         // Stop future reconnect/poll work first.
-        handler.removeCallbacks(usbReconnectWatchdog);
-        handler.removeCallbacks(hostHealthWatchdog);
+        // USB supervision must outlive the Activity while the gateway foreground
+        // service is active. The callbacks retain this controller instance so
+        // CTS recovery and USB reconnect checks continue with the screen closed.
+        // Explicit gateway shutdown still removes them.
+        if (gatewayShuttingDown || !GatewayKeepAliveService.isServiceActive) {
+            handler.removeCallbacks(usbReconnectWatchdog);
+            handler.removeCallbacks(hostHealthWatchdog);
+        }
         handler.removeCallbacks(hostPingRelease);
         handler.removeCallbacks(releasePlaybackRts);
         stopCtsPolling();
