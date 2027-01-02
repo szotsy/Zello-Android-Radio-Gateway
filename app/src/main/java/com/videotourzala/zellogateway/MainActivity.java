@@ -3738,6 +3738,62 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         });
     }
 
+    /**
+     * GitHub Release descriptions use HTML <details>/<summary> blocks for the
+     * four-language layout. Android's AlertDialog is plain text, so extract
+     * only the current UI language and remove all HTML/Markdown presentation.
+     */
+    private String cleanReleaseNotesForUi(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "";
+
+        String language = getLanguage();
+        String[] labels;
+        if ("en".equals(language)) labels = new String[]{"🇬🇧 English", "English"};
+        else if ("de".equals(language)) labels = new String[]{"🇩🇪 Deutsch", "Deutsch"};
+        else if ("ru".equals(language)) labels = new String[]{"🇷🇺 Русский", "Русский"};
+        else labels = new String[]{"🇭🇺 Magyar", "Magyar"};
+
+        String selected = "";
+        java.util.regex.Pattern blockPattern = java.util.regex.Pattern.compile(
+                "<details\\b[^>]*>\\s*<summary\\b[^>]*>([\\s\\S]*?)</summary>([\\s\\S]*?)</details>",
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+        java.util.regex.Matcher matcher = blockPattern.matcher(raw);
+        while (matcher.find()) {
+            String heading = matcher.group(1).replaceAll("<[^>]*>", "").trim();
+            heading = android.text.Html.fromHtml(heading, android.text.Html.FROM_HTML_MODE_LEGACY).toString().trim();
+            for (String label : labels) {
+                if (heading.contains(label)) {
+                    selected = matcher.group(2);
+                    break;
+                }
+            }
+            if (!selected.isEmpty()) break;
+        }
+
+        // Older/non-collapsible releases may contain plain multilingual text.
+        if (selected.isEmpty()) selected = raw;
+        selected = selected
+                .replaceAll("(?i)<br\\s*/?>", "\\n")
+                .replaceAll("(?i)<li\\b[^>]*>", "• ")
+                .replaceAll("(?i)</li\\s*>", "\\n")
+                .replaceAll("(?i)</p\\s*>", "\\n")
+                .replaceAll("(?i)</h[1-6]\\s*>", "\\n")
+                .replaceAll("(?i)</details\\s*>", "\\n")
+                .replaceAll("(?i)<[^>]*>", "")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\\\"")
+                .replace("&#39;", "'");
+        selected = android.text.Html.fromHtml(selected, android.text.Html.FROM_HTML_MODE_LEGACY).toString();
+        selected = selected.replaceAll("(?m)^\\s*#{1,6}\\s*", "")
+                .replaceAll("\\*\\*(.*?)\\*\\*", "$1")
+                .replaceAll("(?m)^\\s*[-*]\\s+", "• ")
+                .trim();
+        return selected;
+    }
+
     private void showUpdateResult(String remoteName, String releaseNotes, String apkUrl) {
         if (compareVersionNames(remoteName, CURRENT_VERSION) <= 0) {
             new AlertDialog.Builder(this).setTitle(tr("FRISSÍTÉS KERESÉSE"))
@@ -3750,10 +3806,11 @@ dict.put("Beállítások", new String[]{"Settings", "Einstellungen", "Настр
         message.append(tr("Telepített verzió: ")).append(CURRENT_VERSION).append("\n");
         message.append(tr("Elérhető verzió: ")).append(remoteName).append("\n\n");
         message.append(tr("Változások:")).append("\n");
-        if (releaseNotes == null || releaseNotes.trim().isEmpty()) {
+        String readableNotes = cleanReleaseNotesForUi(releaseNotes);
+        if (readableNotes.isEmpty()) {
             message.append(tr("A kiadáshoz nem tartozik változáslista."));
         } else {
-            message.append(releaseNotes.trim());
+            message.append(readableNotes);
         }
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(tr("Új verzió érhető el"))
                 .setMessage(message.toString())
